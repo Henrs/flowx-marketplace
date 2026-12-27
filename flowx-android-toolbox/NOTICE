@@ -1,0 +1,7 @@
+Android toolbox for Flowx
+Adapted from ADB Enhanced, Apache-2.0
+https://github.com/ashishb/adb-enhanced/blob/507ee9c705a6e2663d8e67118eb8914dab112ce0/adbe/adb_enhanced.py
+Changes: ported device enumeration, screen capture, recording and single APK
+installation to TypeScript. Added transport checks, bounded execution,
+binary responses, recording controls, capture history, real-time Logcat,
+application management, APK staging and a Flowx interface.
