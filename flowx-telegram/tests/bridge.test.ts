@@ -330,7 +330,8 @@ test('only the paired private chat answers the active Agent request, ahead of a 
   assert.equal(current.turns.length, 1)
   assert.deepEqual(current.workflowMessages.map((m: any) => [m.direction, m.afterTurn]),
     [['received', original.turns[0].id], ['sent', original.turns[0].id]])
-  await f.update(message('允许此次对话'))
+  // Bind a same-second approval to the bot's original prompt, as required by Flowx.
+  await f.update(message('允许此次对话', 91, 91, { reply_to_message: { message_id: 1 } }))
   await until(() => texts().length === 3)
   assert.match(texts()[2], /哪个项目？.*1\. 甲.*2\. 乙/s)
   await f.update(message('乙'))
