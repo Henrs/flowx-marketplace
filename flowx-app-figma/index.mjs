@@ -43,7 +43,7 @@ export function apply(ctx) {
   }
   const connector = {
     id:'figma',name:'Figma 设计助手',category:'设计',view:'figma',
-    description:'跟随编辑器选区或从需求批量导出画板，也可在工作流中调用。浏览网页时单独登录。',
+    description:'粘贴链接或导入需求文档，批量导出画板。连接编辑器后可同步选区和挑选切图。',
     icon:new URL('./icon.svg',import.meta.url),
     localReady:()=>ctx.storage?.get('workspaceEnabled')===true,
     async local(){ ctx.storage.set('workspaceEnabled',true) },

@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES } from '../../flowx/packages/plugin-manager/src/transfer.ts'
+import { checkReservation, delisting } from '../../flowx/packages/marketplace/src/delisting.ts'
 import { parseIndex } from '../../flowx/packages/marketplace/src/catalog.ts'
 import { inspectFiles, publication, publicationFiles, syntaxCheck } from '../../flowx/packages/marketplace/src/publication.ts'
 
@@ -30,12 +31,6 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
   const before = text(git('show', base + ':' + indexPath))
   const after = text(git('show', head + ':' + indexPath))
   const old = parseIndex(before)
-  const updates = parseIndex(after).filter(item => !old.some(p => p.name === item.name && p.version === item.version))
-  if (updates.length !== 1) throw new Error('每次投稿须新增或升级一个插件')
-  const item = updates[0]
-  const prefix = item.name + '/'
-  if (changed.some(path => path !== indexPath && !path.startsWith(prefix))) throw new Error('投稿修改了其他目录')
-  if (!changed.includes(prefix + 'plugin.json')) throw new Error('投稿必须同时新增或升级 plugin.json')
   function tree(ref: string, dir: string) {
     return text(git('ls-tree', '-rzl', ref, '--', dir || '.')).split('\0').filter(Boolean).map(line => {
       const match = /^(\d{6}) (?:blob|commit) ([a-f0-9]{40}) +(\d+|-)\t(.+)$/s.exec(line)
@@ -44,6 +39,35 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     })
   }
   const read = (sha: string) => git('cat-file', 'blob', sha)
+  const current = parseIndex(after)
+  const removed = old.filter(item => !current.some(p => p.name === item.name))
+  const baseFiles = tree(base, '')
+  if (removed.length) {
+    if (removed.length !== 1) throw new Error('每次只能下架一个插件')
+    const { name, version } = removed[0]
+    const path = '.delisted/' + name + '.json'
+    if (!version || !changed.includes(path) || changed.some(f => f !== path && f !== indexPath && !f.startsWith(name + '/')) ||
+        git('ls-tree', head, '--', name).length) throw new Error('必须完整删除目标目录，只能同时修改索引和下架记录')
+    const [archive] = tree(head, path)
+    if (archive?.path !== path || archive.mode !== '100644' || archive.size > 8192) throw new Error('下架记录无效')
+    const content = text(read(archive.sha))
+    const { category, reason } = JSON.parse(content)
+    // Recursive ls-tree omits directories. Bind the request to the exact original tree too.
+    const folder = git('ls-tree', base, '--', name).toString().match(/^040000 tree ([a-f0-9]{40})\t/)
+    if (!folder) throw new Error('原插件目录无效')
+    baseFiles.push({ path: name, sha: folder[1], mode: '040000', size: 0 })
+    const plan = await delisting(before, author, { name, version, category, reason }, baseFiles, async sha => read(sha))
+    if (plan.index !== after) throw new Error('只能移除对应的一行索引')
+    if (content !== plan.archive.content) throw new Error('下架记录与原作者、版本、目录或说明不一致')
+    return
+  }
+
+  const updates = current.filter(item => !old.some(p => p.name === item.name && p.version === item.version))
+  if (updates.length !== 1) throw new Error('每次投稿须新增或升级一个插件')
+  const item = updates[0]
+  const prefix = item.name + '/'
+  if (changed.some(path => path !== indexPath && !path.startsWith(prefix))) throw new Error('投稿修改了其他目录')
+  if (!changed.includes(prefix + 'plugin.json')) throw new Error('投稿必须同时新增或升级 plugin.json')
   const entries = tree(head, prefix)
   let size = 0
   if (entries.length > MAX_UPLOAD_FILES) throw new Error('文件数超过上限')
@@ -59,7 +83,8 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     image: item.image?.slice(item.name.length + 1) || '', notes: '',
   })
   if (expected.index !== after) throw new Error('只能追加新插件索引或更新原投稿人的对应一行，禁止改动其他字段或维护者')
-  const { changes } = await publicationFiles(snapshot, expected.previous, tree(base, ''), read)
+  if (!expected.previous) await checkReservation(item.name, snapshot.version, author, baseFiles, async sha => read(sha))
+  const { changes } = await publicationFiles(snapshot, expected.previous, baseFiles, read)
   for (const [i, change] of changes.entries()) {
     if (change.previousSha && change.mode !== entries[i].mode) throw new Error('禁止修改已有文件权限')
   }
