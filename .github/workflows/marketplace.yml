@@ -41,6 +41,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_SHA: ${{ github.sha }}
           AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
           OWNER_ID: ${{ github.event.pull_request.head.repo.owner.id }}
           SENDER_ID: ${{ github.event.sender.id }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

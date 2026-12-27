@@ -10,8 +10,9 @@ const indexPath = 'index.jsonl'
 type PullSource = { owner: number; sender: number }
 
 // Run only code from the base checkout. Read proposed files as Git blobs, never as a workspace.
-export async function checkSubmission(cwd: string, base: string, head: string, author: number, source?: PullSource) {
-  if (![base, head].every(value => /^[a-f0-9]{40}$/.test(value)) || !Number.isSafeInteger(author) || author <= 0) {
+export async function checkSubmission(cwd: string, base: string, head: string, author: number, login: string, source?: PullSource) {
+  if (![base, head].every(value => /^[a-f0-9]{40}$/.test(value)) || !Number.isSafeInteger(author) || author <= 0 ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,38}$/.test(login)) {
     throw new Error('Missing pull request identity or revision')
   }
   const git = (...args: string[]) => execFileSync('git', ['--literal-pathspecs', ...args], {
@@ -81,8 +82,11 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
   const expected = publication(before, author, snapshot, {
     title: item.title || '', description: item.description, types: item.types || [],
     image: item.image?.slice(item.name.length + 1) || '', notes: '',
-  })
-  if (expected.index !== after) throw new Error('只能追加新插件索引或更新原投稿人的对应一行，禁止改动其他字段或维护者')
+  }, login)
+  // Bind the displayed name to the PR event, independently of the pinned validator's ID check.
+  const row = JSON.stringify({ ...expected.entry, owner: login })
+  const index = expected.index.replace(JSON.stringify(expected.entry), () => row)
+  if (Buffer.byteLength(after) > 1024 * 1024 || index !== after) throw new Error('只能追加新插件索引或更新原投稿人的对应一行，禁止改动其他字段或维护者')
   if (!expected.previous) await checkReservation(item.name, snapshot.version, author, baseFiles, async sha => read(sha))
   const { changes } = await publicationFiles(snapshot, expected.previous, baseFiles, read)
   for (const [i, change] of changes.entries()) {
@@ -92,8 +96,8 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
 }
 
 if (import.meta.main) {
-  const { BASE_SHA, MERGE_SHA, AUTHOR_ID, OWNER_ID, SENDER_ID } = process.env
-  await checkSubmission(process.cwd(), BASE_SHA || '', MERGE_SHA || '', Number(AUTHOR_ID), {
+  const { BASE_SHA, MERGE_SHA, AUTHOR_ID, AUTHOR_LOGIN, OWNER_ID, SENDER_ID } = process.env
+  await checkSubmission(process.cwd(), BASE_SHA || '', MERGE_SHA || '', Number(AUTHOR_ID), AUTHOR_LOGIN || '', {
     owner: Number(OWNER_ID), sender: Number(SENDER_ID),
   })
 }
