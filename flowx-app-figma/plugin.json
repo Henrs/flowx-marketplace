@@ -1,13 +1,18 @@
 {
   "name": "flowx-app-figma",
-  "version": "0.4.0",
-  "description": "跟随编辑器选区，从链接或需求批量导出、检查图层、比较版本并交给项目会话。",
+  "version": "0.5.0",
+  "description": "粘贴 Figma 链接或导入需求文档，批量导出画板、检查图层、对比版本。连接桌面编辑器后可同步选区、提取图标和切图。内置两个工作流节点，支持把导出结果传给后续步骤。",
   "entry": "./index.mjs",
   "client": "./client.js",
   "registrations": {
     "requires": [
       "apps",
-      "server"
+      "server",
+      "nodes"
+    ],
+    "nodes": [
+      "figma.export",
+      "figma.requirements"
     ],
     "services": [
       "figma"

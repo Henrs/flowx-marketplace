@@ -12,9 +12,10 @@ import { webSession } from './web.mjs'
 import { chooseChrome } from './chrome.mjs'
 import { collect, createBatches } from './batches.mjs'
 import { compareDesign, inspection, renderMedia } from './inspect.mjs'
+import { registerNodes } from './nodes.mjs'
 
 export { collect }
-export const inject = ['apps', 'server']
+export const inject = ['apps', 'server', 'nodes']
 const root = join(homedir(), 'Downloads', 'Figma Captures', 'Flowx')
 const execute = promisify(execFile)
 const routes = ['session','login','canvas','pair','requirements','inspect','thumbnail','media','batch','compare','folder']
@@ -41,8 +42,8 @@ export function apply(ctx) {
     void web.close()
   }
   const connector = {
-    id:'figma',name:'Figma',category:'设计',view:'figma',
-    description:'连接本机设计工作区，跟随编辑器选区或从需求批量导出。浏览网页时单独登录。',
+    id:'figma',name:'Figma 设计助手',category:'设计',view:'figma',
+    description:'粘贴链接或导入需求文档，批量导出画板。连接编辑器后可同步选区和挑选切图。',
     icon:new URL('./icon.svg',import.meta.url),
     localReady:()=>ctx.storage?.get('workspaceEnabled')===true,
     async local(){ ctx.storage.set('workspaceEnabled',true) },
@@ -183,14 +184,17 @@ export function apply(ctx) {
     return batch
   }
 
-  ctx.provide('figma',{
+  // 节点与工作区共享同一会话、权限检查和导出队列，避免插件依赖自身提供的服务。
+  const figma = {
     async exportSelection(input,signal) {
       const result=await perform('batch',{ type:'start',rows:[{ url:input.url }],formats:exportFormats() },signal,true)
       return { ...result.rows[0].item,batchPath:result.path,batchId:result.id }
     },
     async exportBatch(input,signal) { return perform('batch',{...input,type:'start'},signal,true) },
     async requirements(input,signal) { return perform('requirements',input,signal) },
-  })
+  }
+  ctx.provide('figma',figma)
+  registerNodes(ctx.nodes,figma)
   for (const action of routes) {
     ctx.server.route('POST','/api/apps/figma/'+action,async req=>{
       ctx.apps.checkRequest(req)
