@@ -1,0 +1,1 @@
+{"name":"flowx-bug-report","title":"缺陷助手","version":"0.4.0","description":"记录测试问题，标注截图、对照设计、查重并跟踪回归。支持 AI 整理，人工确认后提交到 TAPD 或 Jira，并可触发工作流。","dir":"flowx-bug-report","image":"flowx-bug-report/icon.svg","types":["开发工具","测试"],"maintainers":[128805886],"owner":"manson12138"}
