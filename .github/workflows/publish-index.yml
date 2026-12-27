@@ -1,0 +1,43 @@
+name: Publish marketplace index
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'listings/**'
+      - '.github/build-index.mjs'
+      - '.github/workflows/publish-index.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-marketplace-index
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'wwog/flowx-marketplace' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Publish the latest listings without overwriting concurrent merges
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3 4; do
+            git fetch --no-tags --depth=1 origin refs/heads/main
+            git checkout --detach FETCH_HEAD
+            node .github/build-index.mjs
+            git diff --quiet -- index.jsonl && exit 0
+            git commit -m 'Publish marketplace index' -- index.jsonl
+            git push origin HEAD:refs/heads/main && exit 0
+          done
+          exit 1

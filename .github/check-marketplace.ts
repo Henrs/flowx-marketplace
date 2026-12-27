@@ -6,7 +6,8 @@ import { checkReservation, delisting } from '../../flowx/packages/marketplace/sr
 import { parseIndex } from '../../flowx/packages/marketplace/src/catalog.ts'
 import { inspectFiles, publication, publicationFiles, syntaxCheck } from '../../flowx/packages/marketplace/src/publication.ts'
 
-const indexPath = 'index.jsonl'
+import { catalogAt } from './build-index.mjs'
+
 type PullSource = { owner: number; sender: number }
 
 // Run only code from the base checkout. Read proposed files as Git blobs, never as a workspace.
@@ -26,11 +27,13 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
   if (source && (source.owner !== author || source.sender !== author)) {
     throw new Error('投稿分支所有者、推送人和 PR 作者必须为同一 GitHub 账号')
   }
-  if (!changed.includes(indexPath) || ![base, head].every(ref => git('ls-tree', ref, indexPath).toString().startsWith('100644 blob '))) {
-    throw new Error('投稿必须包含普通索引文件')
-  }
-  const before = text(git('show', base + ':' + indexPath))
-  const after = text(git('show', head + ':' + indexPath))
+  if (changed.includes('index.jsonl')) throw new Error('index.jsonl 只能由 GitHub Actions 生成')
+  const listingPaths = changed.filter(path => path.startsWith('listings/'))
+  if (listingPaths.length !== 1) throw new Error('每个 PR 只能改一个独立索引文件')
+  const indexPath = listingPaths[0]
+  const items = (ref: string) => [...catalogAt(cwd, ref).values()].map(item => JSON.stringify(item) + '\n').join('')
+  const before = items(base)
+  const after = items(head)
   const old = parseIndex(before)
   function tree(ref: string, dir: string) {
     return text(git('ls-tree', '-rzl', ref, '--', dir || '.')).split('\0').filter(Boolean).map(line => {
@@ -66,6 +69,7 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
   const updates = current.filter(item => !old.some(p => p.name === item.name && p.version === item.version))
   if (updates.length !== 1) throw new Error('每次投稿须新增或升级一个插件')
   const item = updates[0]
+  if (indexPath !== 'listings/' + item.name + '.json') throw new Error('市场条目路径不匹配')
   const prefix = item.name + '/'
   if (changed.some(path => path !== indexPath && !path.startsWith(prefix))) throw new Error('投稿修改了其他目录')
   if (!changed.includes(prefix + 'plugin.json')) throw new Error('投稿必须同时新增或升级 plugin.json')
@@ -83,10 +87,10 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     title: item.title || '', description: item.description, types: item.types || [],
     image: item.image?.slice(item.name.length + 1) || '', notes: '',
   }, login)
-  // Bind the displayed name to the PR event, independently of the pinned validator's ID check.
-  const row = JSON.stringify({ ...expected.entry, owner: login })
-  const index = expected.index.replace(JSON.stringify(expected.entry), () => row)
-  if (Buffer.byteLength(after) > 1024 * 1024 || index !== after) throw new Error('只能追加新插件索引或更新原投稿人的对应一行，禁止改动其他字段或维护者')
+  const row = JSON.stringify({ ...expected.entry, owner: login }) + '\n'
+  if (text(git('show', head + ':' + indexPath)) !== row || Buffer.byteLength(after) > 1024 * 1024) {
+    throw new Error('只能追加新插件条目或更新原投稿人的条目，禁止改动其他字段或维护者')
+  }
   if (!expected.previous) await checkReservation(item.name, snapshot.version, author, baseFiles, async sha => read(sha))
   const { changes } = await publicationFiles(snapshot, expected.previous, baseFiles, read)
   for (const [i, change] of changes.entries()) {

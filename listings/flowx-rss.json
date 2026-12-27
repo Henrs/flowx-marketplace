@@ -1,0 +1,1 @@
+{"name":"flowx-rss","title":"RSS 订阅器","version":"0.1.0","description":"订阅 RSS 和 Atom，阅读未读文章，在工作流中查询单个源或汇总订阅。","dir":"flowx-rss","image":"flowx-rss/icon.svg","types":["功能增强","工作流节点"],"maintainers":[52596552],"owner":"wwog"}

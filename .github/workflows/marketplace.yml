@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: wwog/flowx
-          ref: bc67a725afcba561abc4ad0c34702cacf7239b29
+          ref: 3488a48bc696f70a6677a23bcbb7dd5eb4c918eb
           path: flowx
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
