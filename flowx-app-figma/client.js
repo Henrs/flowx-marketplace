@@ -272,7 +272,7 @@ function Workspace({model,saved,session,options,manage}) {
   }
   const job=session.active
   return h('div',{className:'fg-work'},
-    h('header',{className:'fg-line fg-spread'},h('div',{className:'fg-line'},h('h1',null,'Figma'),
+    h('header',{className:'fg-line fg-spread'},h('div',{className:'fg-line'},h('h1',null,'Figma 设计助手'),
       h('small',{className:session.files.length?'fg-online':''},session.files.length?'编辑器 · '+session.files.length+' 个文件':'未配对编辑器'),
       h('small',null,session.web?'网页已登录':session.resume?'网页待验证':'网页未登录')),
       h('div',{className:'fg-line'},!session.web&&action('登录网页',login,active),action('浏览 Figma',()=>browse()),action('管理',manage))),

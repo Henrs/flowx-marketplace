@@ -29,7 +29,7 @@ export function Pair({model,initial,files,done,close}) {
   }
   return h('section',{className:'fg-box fg-stack',ref:owner},
     h('div',{className:'fg-line fg-spread'},h('h2',null,'连接编辑器'),action('返回',close)),
-    h('p',null,'在 Figma 桌面端导入 figma-bridge/manifest.json，在对应文件运行「Flowx · 设计导出」。'),
+    h('p',null,'在 Figma 桌面端导入 figma-bridge/manifest.json，在对应文件运行「Flowx · Figma 设计助手」。'),
     h('div',{className:'fg-line'},
       h('input',{placeholder:'粘贴当前文件中的任意选区链接','aria-label':'配对选区链接',value:url,disabled:busy,
         onChange:e=>{setUrl(e.target.value);set(null);show('');report('')}}),

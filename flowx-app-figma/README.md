@@ -1,15 +1,19 @@
-# Flowx 设计导出
+# Figma 设计助手
 
-在 Flowx 插件市场安装并启用 `flowx-app-figma`。从源码加载时，选择直接包含 `plugin.json` 的本目录。请确保 Flowx 已启用 Apps 服务。
+从 0.5.0 起，安装「Figma 设计助手」(`flowx-app-figma`) 即可使用设计工作区和两个工作流节点。
 
-打开 **Apps → 设计 → Figma → 连接** 进入本机工作区。查看导出记录、解析需求和连接编辑器都可以直接使用。网页单独登录。切到其他应用再回来会恢复当前工作区，导出偏好由 Flowx 保存。刷新页面、断开或重启后需要重新输入尚未导出的需求。
+如果之前已安装独立节点插件 `flowx-node-figma`，请先停用它，再升级主插件，避免重复注册节点。旧工作流沿用原节点名和参数。
+
+在 Flowx 插件市场安装并启用「Figma 设计助手」。从源码加载时，选择直接包含 `plugin.json` 的本目录。请确保 Flowx 已启用 Apps 服务。
+
+打开 **Apps → 设计 → Figma 设计助手 → 连接** 进入本机工作区。查看导出记录、解析需求和连接编辑器都可以直接使用。网页单独登录。切到其他应用再回来会恢复当前工作区，导出偏好由 Flowx 保存。刷新页面、断开或重启后需要重新输入尚未导出的需求。
 
 ## 连接 Figma 桌面编辑器
 
 要跟随当前选区或导出独立切图，请在同一台电脑上完成以下步骤。只通过网页查看和导出画板时，可直接跳到「网页登录和权限」。
 
 1. 在 Flowx 的「插件」侧栏点开 `flowx-app-figma`，在详情里找到「插件目录」。打开该目录下的 [figma-bridge](./figma-bridge)，确认 `manifest.json`、`code.js` 和 `ui.html` 放在一起。
-2. 在 Figma 桌面端选择 **Plugins → Development → Import plugin from manifest**，选中 [figma-bridge/manifest.json](./figma-bridge/manifest.json)。在目标设计文件中运行「Flowx · 设计导出」并保持插件窗口打开。
+2. 在 Figma 桌面端选择 **Plugins → Development → Import plugin from manifest**，选中 [figma-bridge/manifest.json](./figma-bridge/manifest.json)。在目标设计文件中运行「Flowx · Figma 设计助手」并保持插件窗口打开。
 3. 复制当前文件中任意画板的选区链接，链接里应包含 `node-id`。回到 Flowx，点「当前选区 → 连接编辑器」，粘贴链接，点「生成一次性配对码」。
 4. 核对两个窗口打开的是同一个文件。开发插件可能没有读取文件键的权限。三分钟内将配对码粘贴到 Figma 插件中，点「连接」。在 Figma 中切换选区，确认 Flowx 中的画板列表随之更新。
 
@@ -59,7 +63,7 @@
 
 ## 工作流
 
-先启用 Flowx 工作台并另外安装、启用 `flowx-node-figma`。从勾选的画板点击「创建手动工作流」，或从历史批次点击「创建工作流」，主机会校验并导入手动工作流，再打开新画布。请核对链接、导出格式和素材范围后运行。也可导入主插件目录中的[示例工作流](./figma-requirements.flowx.json)。运行时将下方示例链接替换为你有权限访问的选区链接，作为 `text` 传入。
+启用 Flowx 工作台后，可以在画布中搜索「Figma · 导出选区」或「Figma · 从需求导出」。从勾选的画板点击「创建手动工作流」，或从历史批次点击「创建工作流」，主机会校验并导入手动工作流，再打开新画布。请核对链接、导出格式和素材范围后运行。也可导入插件目录中的[示例工作流](./figma-requirements.flowx.json)。运行时将下方示例链接替换为你有权限访问的选区链接，作为 `text` 传入。
 
 ```json
 {"text":"请核对画板 https://www.figma.com/design/Demo/Design?node-id=1-2"}

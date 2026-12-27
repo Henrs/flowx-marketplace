@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { selection, design } from '../client.modules/design.js'
-import { collect } from '../index.mjs'
+import { apply, collect, inject } from '../index.mjs'
 import { requirements } from '../requirements.mjs'
 import { createBridge } from '../bridge.mjs'
 import { saveSnapshot } from '../snapshot.mjs'
-import { apply } from '../index.mjs'
+import { createNodeRegistry } from './node-registry.mjs'
 import { collectSelection, control, webSession } from '../web.mjs'
 import { mergeMotion } from '../client.modules/motion.js'
 import { canvasRequest, createWorkspace, mergePlan } from '../client.modules/workspace.js'
@@ -95,17 +95,25 @@ test('快照保留缺失素材、零间距、样式和全部图标，取消时�
 
 test('所有插件路由均检查 Apps 请求来源，断开后阻止调用', async () => {
   const routes = []
+  const nodes = createNodeRegistry()
   let service
   apply({
+    nodes,
     apps: { register() {}, checkRequest() { throw new Error('denied') },
       checkLocal() { throw Object.assign(new Error('disconnected'), { code: 'LOCAL_DISCONNECTED' }) } },
     server: { route(method, path, handler) { routes.push(handler) } },
     effect() {}, provide(name, value) { service = value },
   })
   const manifest = JSON.parse(await readFile(new URL('../plugin.json',import.meta.url),'utf8'))
+  assert.deepEqual(inject, manifest.registrations.requires)
+  assert.deepEqual(nodes.definitions.map(node => node.name), manifest.registrations.nodes)
   assert.equal(routes.length,manifest.registrations.routes.length)
   for (const route of routes) await assert.rejects(route({}), /denied/)
-  await assert.rejects(service.exportSelection({ url }, new AbortController().signal), { code: 'LOCAL_DISCONNECTED' })
+  const signal = new AbortController().signal
+  await assert.rejects(service.exportSelection({ url }, signal), { code: 'LOCAL_DISCONNECTED' })
+  for (const node of nodes.definitions) {
+    await assert.rejects(node.execute({ url, text:url }, { signal }), { code: 'LOCAL_DISCONNECTED' })
+  }
 })
 test('需求仅解析设计链接，保留分支与版本且忽略指令', async () => {
   const signal = new AbortController().signal
@@ -187,11 +195,12 @@ test('连接本机工作区不启动网页，历史和文档可用，断开后�
   let app,service
   const routes=new Map()
   apply({
-    storage:new Map(),
+    storage:new Map(),nodes:createNodeRegistry(),
     apps:{register(value){app=value},checkRequest(){},checkLocal(_,check){return check()}},
     server:{route(method,path,handler){routes.set(path,handler)}},
     effect(){},provide(name,value){service=value},
   })
+  assert.equal(app.name,'Figma 设计助手')
   assert.equal(app.icon.protocol,'file:')
   assert.match(app.icon.pathname,/\.svg$/)
   assert.match(await readFile(app.icon,'utf8'),/<svg\b/)

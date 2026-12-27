@@ -10,7 +10,7 @@ export const messages = {
   CANCELLED: '已停止，已保存的结果仍可使用。',
   AGENT: '请启用 Agent 并连接支持只读模式的 Codex，再选择项目。',
   DRAFT: '这个项目已有草稿或附件。请先处理草稿，或复制整批分析指令。',
-  WORKFLOW: '请启用工作台和 Figma 节点插件后再创建工作流。',
+  WORKFLOW: '请确认工作台已启用，并在插件管理中检查 Figma 设计助手的节点是否已加载。',
   CLIPBOARD: '复制失败，请手动复制。',
   SETTINGS: '无法保存导出偏好，请重试。',
   PREFERENCES: '未能读取导出偏好，已使用默认设置。请在导出前确认用途。',
@@ -46,7 +46,7 @@ export const messages = {
   SIZE: '单次响应过大，请缩小选区后再试。',
   SAVE: '无法保存快照，请检查下载目录的写入权限和可用空间。',
   MISSING: '找不到该次导出，请检查下载目录中的快照。',
-  LOCAL_DISCONNECTED: '请在 Apps 连接 Figma。',
+  LOCAL_DISCONNECTED: '请在 Apps 中连接 Figma 设计助手。',
   SUPERSEDED: '连接已变更，请重新操作。',
   FAILED: '操作失败，请稍后重试。'
 }
