@@ -104,3 +104,53 @@ test('CI enforces one new directory, one index row and the authenticated PR and 
   const inconsistent = commit()
   await assert.rejects(checkSubmission(dir, inconsistent, upgrade, 123), /原清单与索引不一致/)
 })
+
+test('delisting removes one complete directory and reserves the name for its original submitter', async () => {
+  const { dir, commit } = fixture()
+  const index = join(dir, indexPath)
+  const target = join(dir, 'demo')
+  const origin = { owner: 123, sender: 123 }
+  const other = JSON.stringify({ name: 'other', dir: 'other', version: '2', maintainers: [456] }) + '\n'
+  const plugin = { name: 'demo', dir: 'demo', version: '1.0.0', maintainers: [123] }
+  const create = (version = '1.0.0') => {
+    mkdirSync(target)
+    writeFileSync(join(target, 'plugin.json'), JSON.stringify({ ...manifest, version }))
+    writeFileSync(join(target, 'index.mjs'), 'throw new Error("no execution")')
+  }
+  create()
+  writeFileSync(index, JSON.stringify(plugin) + '\n' + other)
+  const baseline = commit()
+  const tree = execFileSync('git', ['rev-parse', baseline + ':demo'], { cwd: dir }).toString().trim()
+  const record = { name: 'demo', version: '1.0.0', author: 123, tree, category: '停止维护',
+    reason: '上游停止维护，用户可以迁移到新插件。' }
+  mkdirSync(join(dir, '.delisted'))
+  const archive = join(dir, '.delisted/demo.json')
+  const save = (extra = {}) => writeFileSync(archive, JSON.stringify({ ...record, ...extra }) + '\n')
+  save()
+  writeFileSync(index, other)
+  const check = (sha: string) => checkSubmission(dir, baseline, sha, 123, origin)
+  await assert.rejects(check(commit()), /完整删除/)
+  renameSync(target, join(makeTempDir('removed-'), 'demo'))
+  const removed = commit()
+  await check(removed)
+  await assert.rejects(checkSubmission(dir, baseline, removed, 456, { owner: 456, sender: 456 }), /首次投稿/)
+  await assert.rejects(checkSubmission(dir, baseline, removed, 123, { ...origin, sender: 456 }), /同一 GitHub/)
+  for (const extra of [{ reason: '不要了' }, { category: '随便' }, { reason: '理由'.repeat(10) },
+    { author: 456 }, { tree: '0'.repeat(40) }, { version: '2.0.0' }, { extra: true }]) {
+    save(extra)
+    await assert.rejects(check(commit()), /下架/)
+  }
+  save()
+  writeFileSync(index, other.replace('[456]', '[123]'))
+  await assert.rejects(check(commit()), /一行索引/)
+  writeFileSync(index, other)
+  writeFileSync(join(dir, 'README.md'), 'new file')
+  await assert.rejects(check(commit()), /完整删除/)
+  renameSync(join(dir, 'README.md'), join(makeTempDir('removed-'), 'README.md'))
+  create('2.0.0')
+  const snapshot = inspectFiles(readSource(target), [])
+  writeFileSync(index, publication(other, 456, snapshot, fields).index)
+  await assert.rejects(checkSubmission(dir, removed, commit(), 456), /原投稿人/)
+  writeFileSync(index, publication(other, 123, snapshot, fields).index)
+  await checkSubmission(dir, removed, commit(), 123, origin)
+})
