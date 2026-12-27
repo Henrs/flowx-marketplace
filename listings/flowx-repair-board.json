@@ -1,0 +1,1 @@
+{"name":"flowx-repair-board","title":"修复看板","version":"0.3.1","description":"在 Apps 中跟进 TAPD 现有缺陷，记录修复计划、检查清单和人工验收结果。支持关联 Agent 会话，按版本预览并确认批量提测。","dir":"flowx-repair-board","image":"flowx-repair-board/icon.svg","types":["Apps 连接","功能增强"],"maintainers":[128805886],"owner":"manson12138"}
