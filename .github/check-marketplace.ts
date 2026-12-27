@@ -2,8 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES } from '../../flowx/packages/plugin-manager/src/transfer.ts'
-import { defaultRepository, parseIndex } from '../../flowx/packages/marketplace/src/catalog.ts'
-import { posix } from 'node:path'
+import { parseIndex } from '../../flowx/packages/marketplace/src/catalog.ts'
 import { inspectFiles, publication, publicationFiles, syntaxCheck } from '../../flowx/packages/marketplace/src/publication.ts'
 
 const indexPath = 'index.jsonl'
@@ -60,9 +59,7 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     image: item.image?.slice(item.name.length + 1) || '', notes: '',
   })
   if (expected.index !== after) throw new Error('只能追加新插件索引或更新原投稿人的对应一行，禁止改动其他字段或维护者')
-  // The shared validator accepts paths relative to the Flowx version's configured market root.
-  const baseFiles = tree(base, '').map(file => ({ ...file, path: posix.join(defaultRepository.dir, file.path) }))
-  const { changes } = await publicationFiles(snapshot, expected.previous, baseFiles, read)
+  const { changes } = await publicationFiles(snapshot, expected.previous, tree(base, ''), read)
   for (const [i, change] of changes.entries()) {
     if (change.previousSha && change.mode !== entries[i].mode) throw new Error('禁止修改已有文件权限')
   }
