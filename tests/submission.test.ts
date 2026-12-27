@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { makeTempDir } from '../../flowx/tests/helpers.ts'
 import { inspectFiles, publication, readSource } from '../../flowx/packages/marketplace/src/publication.ts'
 import { checkSubmission } from '../.github/check-marketplace.ts'
-
 import { buildIndex } from '../.github/build-index.mjs'
 
 const indexPath = 'listings/demo.json'
@@ -184,5 +183,14 @@ test('independent submissions merge in either order and only Actions writes the 
     await checkSubmission(dir, base, tree, 123, 'demo-user')
     const rows = buildIndex(dir, tree).trim().split('\n').map(line => JSON.parse(line).name)
     assert.deepEqual(rows, ['demo', 'second'])
+    // The publishing job can land between two independent PRs sharing the same original base.
+    git('checkout', '-q', '--detach', base)
+    const generated = buildIndex(dir, base)
+    writeFileSync(join(dir, 'index.jsonl'), generated)
+    const published = commit()
+    const merged = git('merge-tree', '--write-tree', published, other)
+    await checkSubmission(dir, published, merged, 123, 'demo-user')
+    assert.equal(git('show', merged + ':index.jsonl'), generated.trim())
+    assert.equal(buildIndex(dir, merged), generated + buildIndex(dir, other))
   }
 })

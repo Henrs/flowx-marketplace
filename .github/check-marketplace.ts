@@ -5,7 +5,6 @@ import { MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES } from '../../flowx/packages/plugin-
 import { checkReservation, delisting } from '../../flowx/packages/marketplace/src/delisting.ts'
 import { parseIndex } from '../../flowx/packages/marketplace/src/catalog.ts'
 import { inspectFiles, publication, publicationFiles, syntaxCheck } from '../../flowx/packages/marketplace/src/publication.ts'
-
 import { catalogAt } from './build-index.mjs'
 
 type PullSource = { owner: number; sender: number }
@@ -87,7 +86,7 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     title: item.title || '', description: item.description, types: item.types || [],
     image: item.image?.slice(item.name.length + 1) || '', notes: '',
   }, login)
-  const row = JSON.stringify({ ...expected.entry, owner: login }) + '\n'
+  const row = JSON.stringify(expected.entry) + '\n'
   if (text(git('show', head + ':' + indexPath)) !== row || Buffer.byteLength(after) > 1024 * 1024) {
     throw new Error('只能追加新插件条目或更新原投稿人的条目，禁止改动其他字段或维护者')
   }
