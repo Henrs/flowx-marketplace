@@ -1,0 +1,22 @@
+{
+  "id": "failure-to-record",
+  "title": "测试未通过时留存记录",
+  "description": "演示失败分支。将人工判断替换为测试步骤的布尔输出，实际结果可引用测试输出。",
+  "graph": {
+    "nodes": [
+      { "id": "begin", "type": "trigger.manual", "config": {}, "position": { "x": 60, "y": 180 } },
+      { "id": "passed", "type": "human.confirm", "config": { "question": "本次测试通过了吗？" }, "position": { "x": 360, "y": 180 } },
+      { "id": "decision", "type": "flow.if", "config": { "left": "{{passed}}", "operator": "truthy" }, "position": { "x": 660, "y": 180 } },
+      {
+        "id": "capture", "type": "testing.draft", "title": "生成本地记录",
+        "config": { "title": "测试未通过", "actual": "人工确认未通过，请补充复现路径和证据。" },
+        "position": { "x": 960, "y": 300 }
+      }
+    ],
+    "edges": [
+      { "id": "ask", "from": "begin", "to": "passed" },
+      { "id": "branch", "from": "passed", "to": "decision" },
+      { "id": "failed", "from": "decision", "fromPort": "false", "to": "capture" }
+    ]
+  }
+}
