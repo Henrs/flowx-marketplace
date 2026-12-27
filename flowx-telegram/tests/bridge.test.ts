@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { join } from 'node:path'
-import { makeTempDir, sleep, writeGraph, writeSteps } from '../../../../tests/helpers.ts'
-import { BASE_ENABLED, startExampleHost } from '../../../../tests/host-helpers.ts'
+import { makeTempDir, sleep, writeGraph, writeSteps } from '../../../flowx/tests/helpers.ts'
+import { BASE_ENABLED, startExampleHost } from '../../../flowx/tests/host-helpers.ts'
 
 const token = '123456:secret-test-token'
 const post = { method: 'POST', headers: { 'x-flowx-apps': '1' } }

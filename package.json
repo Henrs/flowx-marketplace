@@ -1,0 +1,15 @@
+{
+  "name": "flowx-marketplace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "test": "cd ../flowx && node --test --test-concurrency=1 ../flowx-marketplace/tests/*.test.ts ../flowx-marketplace/flowx-*/tests/*.test.ts ../flowx-marketplace/flowx-*/tests/*.test.mjs ../flowx-marketplace/flowx-app-figma/figma-bridge/tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@flowx/client-modules": "link:../flowx/packages/client-modules",
+    "@flowx/sdk": "link:../flowx/packages/sdk",
+    "jsdom": "link:../flowx/node_modules/jsdom"
+  }
+}

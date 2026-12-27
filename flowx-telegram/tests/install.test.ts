@@ -2,18 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { makeTempDir } from '../../../../tests/helpers.ts'
-import { loadHostConfig, startHost } from '../../../../packages/host/src/index.ts'
-import { defaultRepository } from '../../../../packages/marketplace/src/catalog.ts'
+import { makeTempDir } from '../../../flowx/tests/helpers.ts'
+import { loadHostConfig, startHost } from '../../../flowx/packages/host/src/index.ts'
+import { defaultRepository } from '../../../flowx/packages/marketplace/src/catalog.ts'
 
 test('default marketplace previews and installs the standalone folder, and activates Apps without restarting', async t => {
   const dataDir = makeTempDir()
   const name = 'flowx-telegram'
   const config = { ...loadHostConfig('flowx.config.json'), dataDir, workflowsDir: join(dataDir, 'workflows'),
     listen: { host: '127.0.0.1', port: 0 } }
-  // Exercise the bundled default index without contacting the published repository.
+  // Read this checkout through Git without contacting the remote.
   const original = defaultRepository.url
-  defaultRepository.url = pathToFileURL(join(dataDir, 'offline')).href
+  defaultRepository.url = pathToFileURL(join(import.meta.dirname, '../..')).href
   t.after(() => { defaultRepository.url = original })
   const originalFetch = fetch
   const polls: AbortSignal[] = []
