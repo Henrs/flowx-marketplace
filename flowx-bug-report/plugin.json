@@ -2,6 +2,13 @@
   "name": "flowx-bug-report",
   "version": "0.4.0",
   "description": "缺陷助手支持本地整理记录、标注证据、对照设计和跟踪回归，支持查重、人工确认后提交到 TAPD 或 Jira 及工作流。",
+  "marketplace": {
+    "title": "缺陷助手",
+    "image": "icon.svg",
+    "types": ["开发工具", "测试"],
+    "maintainers": [128805886],
+    "owner": "manson12138"
+  },
   "entry": "./index.mjs",
   "client": "./client.js",
   "registrations": {

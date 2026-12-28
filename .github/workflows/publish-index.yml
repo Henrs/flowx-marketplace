@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '26'
           package-manager-cache: false
-      - name: Publish the latest listings without overwriting concurrent merges
+      - name: Generate listings and index from the latest manifests without overwriting concurrent merges
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -32,8 +32,9 @@ jobs:
             git fetch --no-tags --depth=1 origin refs/heads/main
             git checkout --detach FETCH_HEAD
             node .github/build-index.mjs
-            git diff --quiet -- index.jsonl && exit 0
-            git commit -m 'Publish marketplace index' -- index.jsonl
+            git add -A -- listings index.jsonl
+            git diff --cached --quiet && exit 0
+            git commit -m 'Publish marketplace listings and index'
             git push origin HEAD:refs/heads/main && exit 0
           done
           exit 1

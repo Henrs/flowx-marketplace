@@ -2,6 +2,14 @@
   "name": "flowx-city-weather",
   "version": "0.2.0",
   "description": "按城市查询实时天气与七天预报。页面与工作流共享一小时缓存。",
+  "marketplace": {
+    "title": "城市天气",
+    "image": "icon.svg",
+    "types": ["功能增强", "工作流节点"],
+    "banner": "查看未来七天的天气，让工作流在下雨前提醒你带伞。",
+    "maintainers": [52596552],
+    "owner": "wwog"
+  },
   "entry": "./index.mjs",
   "hotReload": true,
   "client": "./client.js",

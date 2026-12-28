@@ -2,6 +2,13 @@
   "name": "flowx-repair-board",
   "version": "0.3.1",
   "description": "管理 TAPD 已有缺陷的修复计划、Agent 会话和人工验收，按版本预览提测并核实批次结果。",
+  "marketplace": {
+    "title": "修复看板",
+    "image": "icon.svg",
+    "types": ["Apps 连接", "功能增强"],
+    "maintainers": [128805886],
+    "owner": "manson12138"
+  },
   "entry": "./index.mjs",
   "client": "./client.js",
   "registrations": {

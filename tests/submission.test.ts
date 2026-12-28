@@ -1,16 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { makeTempDir } from '../../flowx/tests/helpers.ts'
 import { inspectFiles, publication, readSource } from '../../flowx/packages/marketplace/src/publication.ts'
 import { checkSubmission } from '../.github/check-marketplace.ts'
-import { buildIndex } from '../.github/build-index.mjs'
+import { buildIndex, publishIndex } from '../.github/build-index.mjs'
 
-const indexPath = 'listings/demo.json'
-const manifest = { version: '1.0.0', name: 'demo', entry: './index.mjs' }
 const fields = { title: '测试', description: '简介', types: ['页面'], notes: '首次发布', image: '' }
+const marketplace = { title: fields.title, types: fields.types, maintainers: [123], owner: 'demo-user' }
+const manifest = { version: '1.0.0', name: 'demo', entry: './index.mjs', description: fields.description, marketplace }
+const origin = { owner: 123, sender: 123 }
+const script = 'throw new Error("must not execute")'
 
 function fixture() {
   const dir = makeTempDir('submission-')
@@ -21,205 +23,204 @@ function fixture() {
     git('-c', 'user.name=Flowx', '-c', 'user.email=test@example.com', 'commit', '-qm', 'market')
     return git('rev-parse', 'HEAD')
   }
-  mkdirSync(join(dir, 'listings'))
-  writeFileSync(join(dir, 'index.jsonl'), '')
+  const write = (file: string, content: string) => writeFileSync(join(dir, file), content)
+  const save = (extra: object = {}, name = 'demo') => {
+    mkdirSync(join(dir, name), { recursive: true })
+    write(name + '/plugin.json', JSON.stringify({ ...manifest, name, ...extra }))
+    if (!existsSync(join(dir, name, 'index.mjs'))) write(name + '/index.mjs', script)
+  }
+  write('index.jsonl', '')
   const sha = commit()
-  return { dir, sha, commit, git }
+  const check = (base: string, head: string) => checkSubmission(dir, base, head, 123, 'demo-user', origin)
+  return { dir, sha, commit, git, write, save, check }
 }
 
-test('trusted-base CI reads blobs without executing plugins and rejects unauthorized edits', async () => {
-  const { dir, sha, commit } = fixture()
-  const path = join(dir, 'demo')
-  mkdirSync(path)
-  writeFileSync(join(path, 'plugin.json'), JSON.stringify(manifest))
-  writeFileSync(join(path, 'index.mjs'), 'throw new Error("must not execute")')
-  const files = readSource(path)
-  assert.throws(() => inspectFiles(files, ['demo']), /系统插件/)
-  const snapshot = inspectFiles(files, [])
-  const before = publication('', 123, snapshot, fields, 'demo-user').index
-  writeFileSync(join(dir, indexPath), before)
+test('trusted-base CI reads manifests without executing plugins, even before the publisher runs', async () => {
+  const { dir, sha, commit, save, check } = fixture()
+  save()
   const next = commit()
-  await checkSubmission(dir, sha, next, 123, 'demo-user')
+  await check(sha, next)
   await assert.rejects(checkSubmission(dir, sha, next, 123, 'impersonator'), /维护者/)
   await assert.rejects(checkSubmission(dir, sha, next, 124, 'other-user'), /维护者/)
-  writeFileSync(join(path, 'plugin.json'), JSON.stringify({ ...manifest, version: '1.1.0' }))
-  const revised = inspectFiles(readSource(path), [])
-  assert.throws(() => publication(before, 124, revised, fields, 'other-user'), /原投稿人/)
-  writeFileSync(join(dir, indexPath), publication(before, 123, revised, fields, 'demo-user').index)
+  const path = join(dir, 'demo')
+  const files = readSource(path)
+  assert.throws(() => inspectFiles(files, ['demo']), /系统插件/)
+  assert.equal(buildIndex(dir, next), publication('', 123, inspectFiles(files, []), fields, 'demo-user').index)
+  save({ version: '1.1.0' })
   const update = commit()
-  await checkSubmission(dir, next, update, 123, 'demo-user')
+  await check(next, update)
   await assert.rejects(checkSubmission(dir, next, update, 123, 'wrong-name'), /维护者/)
-  writeFileSync(join(dir, 'unrelated'), 'outside')
-  await assert.rejects(checkSubmission(dir, next, commit(), 123, 'demo-user'), /其他目录/)
+  await assert.rejects(checkSubmission(dir, next, update, 456, 'other-user'), /原投稿人/)
+  save({ version: '1.1.0', marketplace: { ...marketplace, maintainers: [456], owner: 'other-user' } })
+  const takeover = commit()
+  await assert.rejects(checkSubmission(dir, next, takeover, 456, 'other-user'), /原投稿人/)
+  await assert.rejects(check(next, takeover), /维护者/)
+  save({ version: '1.1.0', marketplace: { ...marketplace, banner: '推荐我' } })
+  await assert.rejects(check(next, commit()), /推荐文案/)
+  save({ version: '1.1.0', marketplace: { ...marketplace, owner: 'renamed' } })
+  await checkSubmission(dir, next, commit(), 123, 'renamed')
+  save({ description: '只改简介' })
+  await assert.rejects(check(next, commit()), /高于市场版本/)
   symlinkSync(join(path, 'index.mjs'), join(path, 'link'))
   assert.throws(() => readSource(path), /链接/)
   assert.throws(() => inspectFiles([...files, { path: '.env', data: Buffer.from('secret') }], []), /凭据/)
   assert.throws(() => inspectFiles([...files, { path: '../outside', data: Buffer.from('') }], []), /无效/)
   assert.throws(() => inspectFiles([...files, { path: 'token.txt', data: Buffer.from('ghp_' + 'a'.repeat(32)) }], []), /密钥/)
-  assert.equal(readFileSync(join(path, 'index.mjs'), 'utf8'), 'throw new Error("must not execute")')
+  assert.equal(readFileSync(join(path, 'index.mjs'), 'utf8'), script)
 })
 
-test('CI enforces one new directory, one index row and the authenticated PR and branch identities', async () => {
-  const { dir, sha, commit } = fixture()
-  const root = dir
-  const path = join(root, 'demo')
-  const index = join(dir, indexPath)
-  const origin = { owner: 123, sender: 123 }
-  writeFileSync(join(dir, 'README.md'), 'unrelated')
+test('PRs are bound to one directory and may not edit the generated files', async () => {
+  const { dir, sha, commit, save, write, check } = fixture()
+  write('README.md', 'unrelated')
   const outside = commit()
-  await assert.rejects(checkSubmission(dir, sha, outside, 123, 'demo-user', origin), /索引文件/)
-  const other = JSON.stringify({ name: 'other', dir: 'other', version: '1.0.0', maintainers: [456] }) + '\n'
-  writeFileSync(join(dir, 'listings/other.json'), other)
-  mkdirSync(join(root, 'other'))
-  writeFileSync(join(root, 'other', 'file'), 'unmodified')
-  const baseline = commit()
-  mkdirSync(path)
-  writeFileSync(join(path, 'index.mjs'), 'export function apply() {}')
+  await assert.rejects(check(sha, outside), /plugin.json/)
+  mkdirSync(join(dir, 'demo'))
+  write('demo/index.mjs', script)
   const occupied = commit()
-  writeFileSync(join(path, 'plugin.json'), JSON.stringify(manifest))
-  const first = publication('', 123, inspectFiles(readSource(path), []), fields, 'demo-user')
-  writeFileSync(index, first.index)
+  save()
   const submitted = commit()
-  await checkSubmission(dir, baseline, submitted, 123, 'demo-user', origin)
-  await assert.rejects(checkSubmission(dir, occupied, submitted, 123, 'demo-user'), /目录已存在/)
-  await assert.rejects(checkSubmission(dir, baseline, submitted, 123, 'demo-user', { ...origin, sender: 456 }), /同一 GitHub/)
-  await assert.rejects(checkSubmission(dir, baseline, submitted, 123, 'demo-user', { ...origin, owner: 456 }), /同一 GitHub/)
-  writeFileSync(join(dir, 'listings/other.json'), other.replace('[456]', '[123]'))
-  await assert.rejects(checkSubmission(dir, baseline, commit(), 123, 'demo-user'), /独立索引/)
-  writeFileSync(join(dir, 'listings/other.json'), other)
-  writeFileSync(join(root, 'other', 'file'), 'tampered')
-  await assert.rejects(checkSubmission(dir, baseline, commit(), 123, 'demo-user'), /其他目录/)
-  writeFileSync(join(root, 'other', 'file'), 'unmodified')
-  writeFileSync(join(path, 'plugin.json'), JSON.stringify({ ...manifest, version: '2.0.0' }))
-  const updated = publication(first.index, 123, inspectFiles(readSource(path), []), fields, 'demo-user')
-  writeFileSync(index, updated.index)
-  const upgrade = commit()
-  await checkSubmission(dir, submitted, upgrade, 123, 'demo-user', origin)
-  await assert.rejects(checkSubmission(dir, submitted, upgrade, 456, 'other-user'), /原投稿人/)
-  writeFileSync(index, updated.index.replace('[123]', '[456]'))
-  const takeover = commit()
-  await assert.rejects(checkSubmission(dir, submitted, takeover, 456, 'other-user'), /原投稿人/)
-  await assert.rejects(checkSubmission(dir, submitted, takeover, 123, 'demo-user'), /只能追加/)
-  writeFileSync(index, updated.index)
-  renameSync(join(path, 'index.mjs'), join(path, 'moved.mjs'))
-  writeFileSync(join(path, 'plugin.json'), JSON.stringify({ ...manifest, version: '2.0.0', entry: './moved.mjs' }))
-  await assert.rejects(checkSubmission(dir, submitted, commit(), 123, 'demo-user'), /不能删除或重命名/)
-  writeFileSync(index, first.index)
-  const inconsistent = commit()
-  await assert.rejects(checkSubmission(dir, inconsistent, upgrade, 123, 'demo-user'), /原清单与索引不一致/)
+  await check(outside, submitted)
+  await assert.rejects(check(occupied, submitted), /目录已存在/)
+  await assert.rejects(check(sha, submitted), /其他目录/)
+  for (const source of [{ ...origin, sender: 456 }, { ...origin, owner: 456 }]) {
+    await assert.rejects(checkSubmission(dir, outside, submitted, 123, 'demo-user', source), /同一 GitHub/)
+  }
+  publishIndex(dir)
+  const published = commit()
+  await assert.rejects(check(outside, published), /GitHub Actions/)
+  save({ version: '2.0.0' })
+  write('listings/demo.json', 'forged')
+  await assert.rejects(check(published, commit()), /GitHub Actions/)
+  publishIndex(dir)
+  const upgraded = commit()
+  await assert.rejects(check(published, upgraded), /GitHub Actions/)
+  save({ version: '3.0.0', entry: './moved.mjs' })
+  renameSync(join(dir, 'demo/index.mjs'), join(dir, 'demo/moved.mjs'))
+  await assert.rejects(check(upgraded, commit()), /不能删除或重命名/)
+  save({}, 'second')
+  await assert.rejects(check(upgraded, commit()), /一个插件/)
 })
 
-test('delisting removes one complete directory and reserves the name for its original submitter', async () => {
-  const { dir, commit } = fixture()
-  const index = join(dir, indexPath)
-  const target = join(dir, 'demo')
-  const origin = { owner: 123, sender: 123 }
-  const other = JSON.stringify({ name: 'other', dir: 'other', version: '2', maintainers: [456] }) + '\n'
-  const plugin = { name: 'demo', dir: 'demo', version: '1.0.0', maintainers: [123] }
-  const create = (version = '1.0.0') => {
-    mkdirSync(target)
-    writeFileSync(join(target, 'plugin.json'), JSON.stringify({ ...manifest, version }))
-    writeFileSync(join(target, 'index.mjs'), 'throw new Error("no execution")')
-  }
-  create()
-  writeFileSync(index, JSON.stringify(plugin) + '\n')
-  writeFileSync(join(dir, 'listings/other.json'), other)
+test('delisting deletes only source and writes a reservation, CI prunes stale listings', async () => {
+  const { dir, commit, save, write, check, git } = fixture()
+  save()
+  save({}, 'other')
+  commit()
+  publishIndex(dir)
   const baseline = commit()
-  const tree = execFileSync('git', ['rev-parse', baseline + ':demo'], { cwd: dir }).toString().trim()
+  const tree = git('rev-parse', baseline + ':demo')
   const record = { name: 'demo', version: '1.0.0', author: 123, tree, category: '停止维护',
     reason: '上游停止维护，用户可以迁移到新插件。' }
   mkdirSync(join(dir, '.delisted'))
-  const archive = join(dir, '.delisted/demo.json')
-  const save = (extra = {}) => writeFileSync(archive, JSON.stringify({ ...record, ...extra }) + '\n')
-  save()
-  unlinkSync(index)
-  const check = (sha: string) => checkSubmission(dir, baseline, sha, 123, 'demo-user', origin)
-  await assert.rejects(check(commit()), /完整删除/)
-  renameSync(target, join(makeTempDir('removed-'), 'demo'))
+  const archive = (extra = {}) => write('.delisted/demo.json', JSON.stringify({ ...record, ...extra }) + '\n')
+  archive()
+  unlinkSync(join(dir, 'demo/plugin.json'))
+  await assert.rejects(check(baseline, commit()), /完整删除/)
+  renameSync(join(dir, 'demo'), join(makeTempDir('removed-'), 'demo'))
   const removed = commit()
-  await check(removed)
+  await check(baseline, removed)
   await assert.rejects(checkSubmission(dir, baseline, removed, 456, 'other-user', { owner: 456, sender: 456 }), /首次投稿/)
-  await assert.rejects(checkSubmission(dir, baseline, removed, 123, 'demo-user', { ...origin, sender: 456 }), /同一 GitHub/)
   for (const extra of [{ reason: '不要了' }, { category: '随便' }, { reason: '理由'.repeat(10) },
     { author: 456 }, { tree: '0'.repeat(40) }, { version: '2.0.0' }, { extra: true }]) {
-    save(extra)
-    await assert.rejects(check(commit()), /下架/)
+    archive(extra)
+    await assert.rejects(check(baseline, commit()), /下架/)
   }
-  save()
-  writeFileSync(join(dir, 'listings/other.json'), other.replace('[456]', '[123]'))
-  await assert.rejects(check(commit()), /独立索引/)
-  writeFileSync(join(dir, 'listings/other.json'), other)
-  writeFileSync(join(dir, 'README.md'), 'new file')
-  await assert.rejects(check(commit()), /完整删除/)
-  renameSync(join(dir, 'README.md'), join(makeTempDir('removed-'), 'README.md'))
-  create('2.0.0')
-  const snapshot = inspectFiles(readSource(target), [])
-  writeFileSync(index, publication('', 456, snapshot, fields, 'other-user').index)
-  await assert.rejects(checkSubmission(dir, removed, commit(), 456, 'other-user'), /原投稿人/)
-  writeFileSync(index, publication('', 123, snapshot, fields, 'demo-user').index)
-  await checkSubmission(dir, removed, commit(), 123, 'demo-user', origin)
+  archive()
+  write('README.md', 'new file')
+  await assert.rejects(check(baseline, commit()), /其他目录/)
+  unlinkSync(join(dir, 'README.md'))
+  publishIndex(dir)
+  assert.equal(existsSync(join(dir, 'listings/demo.json')), false)
+  assert.equal(readFileSync(join(dir, 'listings/other.json'), 'utf8'), buildIndex(dir, removed))
+  const published = commit()
+  save({ version: '2.0.0', marketplace: { ...marketplace, owner: 'other-user', maintainers: [456] } })
+  await assert.rejects(checkSubmission(dir, published, commit(), 456, 'other-user'), /原投稿人/)
+  save({ version: '1.0.0' })
+  await assert.rejects(check(published, commit()), /高于下架版本/)
+  save({ version: '2.0.0' })
+  await check(published, commit())
 })
 
-test('independent submissions merge in either order and only Actions writes the aggregate', async () => {
-  const { dir, sha, commit, git } = fixture()
+test('independent submissions merge in either order with or without intervening publication', async () => {
+  const { dir, sha, commit, git, save, check, write } = fixture()
   const branches: string[] = []
   for (const name of ['demo', 'second']) {
     git('checkout', '-q', '-b', name, sha)
-    const path = join(dir, name)
-    mkdirSync(path)
-    mkdirSync(join(dir, 'listings'), { recursive: true })
-    writeFileSync(join(path, 'plugin.json'), JSON.stringify({ ...manifest, name }))
-    writeFileSync(join(path, 'index.mjs'), 'throw new Error("do not run")')
-    const row = publication('', 123, inspectFiles(readSource(path), []), fields, 'demo-user').index
-    writeFileSync(join(dir, 'listings', name + '.json'), row)
+    save({}, name)
     const branch = commit()
     branches.push(branch)
-    await checkSubmission(dir, sha, branch, 123, 'demo-user')
-    writeFileSync(join(dir, 'index.jsonl'), row)
-    await assert.rejects(checkSubmission(dir, sha, commit(), 123, 'demo-user'), /GitHub Actions/)
+    await check(sha, branch)
+    write('index.jsonl', buildIndex(dir, branch))
+    await assert.rejects(check(sha, commit()), /GitHub Actions/)
   }
   for (const [base, other] of [branches, [...branches].reverse()]) {
     const tree = git('merge-tree', '--write-tree', base, other)
-    await checkSubmission(dir, base, tree, 123, 'demo-user')
+    await check(base, tree)
     const rows = buildIndex(dir, tree).trim().split('\n').map(line => JSON.parse(line).name)
     assert.deepEqual(rows, ['demo', 'second'])
-    // The publishing job can land between two independent PRs sharing the same original base.
     git('checkout', '-q', '--detach', base)
-    const generated = buildIndex(dir, base)
-    writeFileSync(join(dir, 'index.jsonl'), generated)
+    publishIndex(dir)
     const published = commit()
     const merged = git('merge-tree', '--write-tree', published, other)
-    await checkSubmission(dir, published, merged, 123, 'demo-user')
+    await check(published, merged)
+    const generated = buildIndex(dir, base)
     assert.equal(git('show', merged + ':index.jsonl'), generated.trim())
     assert.equal(buildIndex(dir, merged), generated + buildIndex(dir, other))
   }
 })
 
-test('CI admits 32 MiB, validates foreign builds without loading them and rejects a mismatched platform list', async () => {
-  const { dir, sha, commit } = fixture()
-  const path = join(dir, 'demo')
-  mkdirSync(path)
+test('manual edits regenerate listings, preserve banners, clear platforms and ignore stale generated metadata', async () => {
+  const { dir, commit, save, write, git, check } = fixture()
+  const card = { ...marketplace, banner: '推荐', image: 'icon.png' }
+  save({ marketplace: card, platforms: ['linux'] })
+  write('demo/icon.png', 'image')
+  commit()
+  publishIndex(dir)
+  const base = commit()
+  const next = { version: '1.2.0', marketplace: { ...card, title: '新名称' }, description: '新简介' }
+  save(next)
+  const head = commit()
+  await check(base, head)
+  assert.equal(git('diff', '--name-only', base, head), 'demo/plugin.json')
+  publishIndex(dir)
+  const output = readFileSync(join(dir, 'listings/demo.json'), 'utf8')
+  assert.equal(output, readFileSync(join(dir, 'index.jsonl'), 'utf8'))
+  assert.deepEqual(JSON.parse(output), { name: 'demo', version: '1.2.0', description: '新简介',
+    dir: 'demo', ...card, image: 'demo/icon.png', title: '新名称' })
+  const published = commit()
+  publishIndex(dir)
+  assert.equal(git('status', '--porcelain'), '')
+  save({ ...next, version: '1.3.0', marketplace })
+  await assert.rejects(check(published, commit()), /推荐文案/)
+  for (const extra of [{ image: '../demo/icon.png' }, { image: 'no.png' }, { version: '2' }, { maintainers: [123, 456] }]) {
+    save({ marketplace: { ...marketplace, ...extra } })
+    assert.throws(() => buildIndex(dir, commit()), /图标|marketplace|投稿人/)
+  }
+})
+
+test('CI admits exactly 32 MiB and publishes foreign platforms without loading plugins', async () => {
+  const { dir, sha, commit, save, write, check } = fixture()
   const platforms = [process.platform === 'darwin' ? 'windows-x64' : 'macos-arm64']
-  const plugin = JSON.stringify({ ...manifest, platforms })
-  const script = 'throw new Error("must not execute")'
-  writeFileSync(join(path, 'plugin.json'), plugin)
-  writeFileSync(join(path, 'index.mjs'), script)
-  const bytes = 32 * 1024 * 1024 - Buffer.byteLength(plugin) - Buffer.byteLength(script)
-  writeFileSync(join(path, 'asset.bin'), Buffer.alloc(bytes))
-  const source = inspectFiles(readSource(path), [])
-  const { index } = publication('', 123, source, fields, 'demo-user')
-  assert.deepEqual(JSON.parse(index).platforms, platforms)
-  writeFileSync(join(dir, indexPath), index)
+  save({ platforms })
+  const bytes = 32 * 1024 * 1024 - Buffer.byteLength(JSON.stringify({ ...manifest, platforms })) - Buffer.byteLength(script)
+  writeFileSync(join(dir, 'demo/asset.bin'), Buffer.alloc(bytes))
   const accepted = commit()
-  await checkSubmission(dir, sha, accepted, 123, 'demo-user')
-  assert.equal(buildIndex(dir, accepted), index)
-  writeFileSync(join(path, 'extra'), 'x')
-  await assert.rejects(checkSubmission(dir, sha, commit(), 123, 'demo-user'), /大小超过上限/)
-  unlinkSync(join(path, 'extra'))
-  writeFileSync(join(dir, indexPath), JSON.stringify({ ...JSON.parse(index), platforms: ['linux'] }) + '\n')
-  const mismatch = commit()
-  await assert.rejects(checkSubmission(dir, sha, mismatch, 123, 'demo-user'), /条目|维护者|平台/)
-  assert.throws(() => buildIndex(dir, mismatch), /platforms/)
-  writeFileSync(join(path, 'plugin.json'), JSON.stringify({ ...manifest, platforms: [] }))
+  await check(sha, accepted)
+  assert.deepEqual(JSON.parse(buildIndex(dir, accepted)).platforms, platforms)
+  write('demo/extra', 'x')
+  const over = commit()
+  await assert.rejects(check(sha, over), /大小超过上限/)
+  assert.throws(() => buildIndex(dir, over), /大小超过上限/)
+  unlinkSync(join(dir, 'demo/extra'))
+  save({ platforms: [] })
   assert.throws(() => buildIndex(dir, commit()), /platforms 无效/)
+})
+
+test('a plugin named plugin cannot make generated listings or delisting records look like source', async () => {
+  const { dir, sha, save, commit, check } = fixture()
+  save({}, 'plugin')
+  const first = commit()
+  await check(sha, first)
+  publishIndex(dir)
+  assert.equal(buildIndex(dir, commit()), buildIndex(dir, first))
 })

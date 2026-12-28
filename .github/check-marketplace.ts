@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES } from '../../flowx/packages/plugin-manager/src/transfer.ts'
 import { checkReservation, delisting } from '../../flowx/packages/marketplace/src/delisting.ts'
-import { parseIndex } from '../../flowx/packages/marketplace/src/catalog.ts'
 import { inspectFiles, publication, publicationFiles, syntaxCheck } from '../../flowx/packages/marketplace/src/publication.ts'
 import { catalogAt } from './build-index.mjs'
 
@@ -26,14 +25,18 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
   if (source && (source.owner !== author || source.sender !== author)) {
     throw new Error('投稿分支所有者、推送人和 PR 作者必须为同一 GitHub 账号')
   }
-  if (changed.includes('index.jsonl')) throw new Error('index.jsonl 只能由 GitHub Actions 生成')
-  const listingPaths = changed.filter(path => path.startsWith('listings/'))
-  if (listingPaths.length !== 1) throw new Error('每个 PR 只能改一个独立索引文件')
-  const indexPath = listingPaths[0]
-  const items = (ref: string) => [...catalogAt(cwd, ref).values()].map(item => JSON.stringify(item) + '\n').join('')
-  const before = items(base)
-  const after = items(head)
-  const old = parseIndex(before)
+  if (changed.some(path => path === 'index.jsonl' || path === 'listings' || path.startsWith('listings/'))) {
+    throw new Error('listings/ 和 index.jsonl 只能由 GitHub Actions 生成')
+  }
+  const manifests = changed.filter(path => /^[a-zA-Z0-9][a-zA-Z0-9._-]*\/plugin\.json$/.test(path))
+  if (manifests.length !== 1) throw new Error('每个 PR 必须修改一个插件的 plugin.json')
+  const name = manifests[0].split('/')[0]
+  const prefix = name + '/'
+  const archivePath = '.delisted/' + name + '.json'
+  const removing = changed.includes(archivePath)
+  if (changed.some(path => path !== archivePath && !path.startsWith(prefix))) throw new Error('投稿修改了其他目录')
+  const old = catalogAt(cwd, base)
+  const before = [...old.values()].map(item => JSON.stringify(item) + '\n').join('')
   function tree(ref: string, dir: string) {
     return text(git('ls-tree', '-rzl', ref, '--', dir || '.')).split('\0').filter(Boolean).map(line => {
       const match = /^(\d{6}) (?:blob|commit) ([a-f0-9]{40}) +(\d+|-)\t(.+)$/s.exec(line)
@@ -42,17 +45,12 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     })
   }
   const read = (sha: string) => git('cat-file', 'blob', sha)
-  const current = parseIndex(after)
-  const removed = old.filter(item => !current.some(p => p.name === item.name))
   const baseFiles = tree(base, '')
-  if (removed.length) {
-    if (removed.length !== 1) throw new Error('每次只能下架一个插件')
-    const { name, version } = removed[0]
-    const path = '.delisted/' + name + '.json'
-    if (!version || !changed.includes(path) || changed.some(f => f !== path && f !== indexPath && !f.startsWith(name + '/')) ||
-        git('ls-tree', head, '--', name).length) throw new Error('必须完整删除目标目录，只能同时修改索引和下架记录')
-    const [archive] = tree(head, path)
-    if (archive?.path !== path || archive.mode !== '100644' || archive.size > 8192) throw new Error('下架记录无效')
+  if (removing) {
+    const version = old.get(name)?.version
+    if (!version || git('ls-tree', head, '--', name).length) throw new Error('下架必须完整删除目标目录并提交下架记录')
+    const [archive] = tree(head, archivePath)
+    if (archive?.path !== archivePath || archive.mode !== '100644' || archive.size > 8192) throw new Error('下架记录无效')
     const content = text(read(archive.sha))
     const { category, reason } = JSON.parse(content)
     // Recursive ls-tree omits directories. Bind the request to the exact original tree too.
@@ -60,18 +58,10 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     if (!folder) throw new Error('原插件目录无效')
     baseFiles.push({ path: name, sha: folder[1], mode: '040000', size: 0 })
     const plan = await delisting(before, author, { name, version, category, reason }, baseFiles, async sha => read(sha))
-    if (plan.index !== after) throw new Error('只能移除对应的一行索引')
     if (content !== plan.archive.content) throw new Error('下架记录与原作者、版本、目录或说明不一致')
     return
   }
 
-  const updates = current.filter(item => !old.some(p => p.name === item.name && p.version === item.version))
-  if (updates.length !== 1) throw new Error('每次投稿须新增或升级一个插件')
-  const item = updates[0]
-  if (indexPath !== 'listings/' + item.name + '.json') throw new Error('市场条目路径不匹配')
-  const prefix = item.name + '/'
-  if (changed.some(path => path !== indexPath && !path.startsWith(prefix))) throw new Error('投稿修改了其他目录')
-  if (!changed.includes(prefix + 'plugin.json')) throw new Error('投稿必须同时新增或升级 plugin.json')
   const entries = tree(head, prefix)
   let size = 0
   if (entries.length > MAX_UPLOAD_FILES) throw new Error('文件数超过上限')
@@ -81,14 +71,14 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     return { path: file.path.slice(prefix.length), data: read(file.sha) }
   })
   const snapshot = inspectFiles(files, readdirSync(new URL('../../flowx/plugins/', import.meta.url)), true)
-  if (snapshot.name !== item.name) throw new Error('清单名称与市场索引不一致')
+  const item = catalogAt(cwd, head).get(name)
+  if (!item || snapshot.name !== name) throw new Error('清单名称与插件目录不一致')
   const expected = publication(before, author, snapshot, {
     title: item.title || '', description: item.description, types: item.types || [],
     image: item.image?.slice(item.name.length + 1) || '', notes: '',
   }, login)
-  const row = JSON.stringify(expected.entry) + '\n'
-  if (text(git('show', head + ':' + indexPath)) !== row || Buffer.byteLength(after) > 1024 * 1024) {
-    throw new Error('只能追加新插件条目或更新原投稿人的条目，禁止改动其他字段或维护者')
+  if (JSON.stringify(item) !== JSON.stringify(expected.entry)) {
+    throw new Error('请核对投稿人的账号和署名，禁止改动维护者或推荐文案')
   }
   if (!expected.previous) await checkReservation(item.name, snapshot.version, author, baseFiles, async sha => read(sha))
   const { changes } = await publicationFiles(snapshot, expected.previous, baseFiles, read)

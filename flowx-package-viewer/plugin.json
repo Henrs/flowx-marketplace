@@ -3,6 +3,13 @@
   "version": "0.1.2",
   "platforms": ["macos", "linux"],
   "description": "查看 Homebrew、Cargo、npm、pnpm 和 uv 的本机软件包与版本，批量更新、卸载或更新管理器自身。",
+  "marketplace": {
+    "title": "软件包管理",
+    "image": "icon.svg",
+    "types": ["功能增强", "开发工具"],
+    "maintainers": [52596552],
+    "owner": "wwog"
+  },
   "entry": "./index.mjs",
   "client": "./client.js",
   "hotReload": true,

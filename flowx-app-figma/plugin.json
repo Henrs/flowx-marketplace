@@ -3,6 +3,13 @@
   "version": "0.5.0",
   "platforms": ["macos", "windows", "linux"],
   "description": "粘贴 Figma 链接或导入需求文档，批量导出画板、检查图层、对比版本。连接桌面编辑器后可同步选区、提取图标和切图。内置两个工作流节点，支持把导出结果传给后续步骤。",
+  "marketplace": {
+    "title": "Figma 设计助手",
+    "image": "icon.svg",
+    "types": ["Apps 连接", "工作流节点"],
+    "maintainers": [128805886],
+    "owner": "manson12138"
+  },
   "entry": "./index.mjs",
   "client": "./client.js",
   "registrations": {
