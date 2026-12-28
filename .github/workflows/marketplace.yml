@@ -30,6 +30,11 @@ jobs:
         with:
           node-version: '26'
           package-manager-cache: false
+      # Apply only the trusted base's size and platform checks. Drop the patch
+      # when updating the Flowx pin to a release containing both changes.
+      - name: Enable 32 MiB packages and platform validation
+        working-directory: flowx
+        run: git apply --whitespace=error ../flowx-marketplace/.github/flowx-validator.patch
       - name: Install trusted validator dependencies
         working-directory: flowx
         run: |

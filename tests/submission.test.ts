@@ -194,3 +194,32 @@ test('independent submissions merge in either order and only Actions writes the 
     assert.equal(buildIndex(dir, merged), generated + buildIndex(dir, other))
   }
 })
+
+test('CI admits 32 MiB, validates foreign builds without loading them and rejects a mismatched platform list', async () => {
+  const { dir, sha, commit } = fixture()
+  const path = join(dir, 'demo')
+  mkdirSync(path)
+  const platforms = [process.platform === 'darwin' ? 'windows-x64' : 'macos-arm64']
+  const plugin = JSON.stringify({ ...manifest, platforms })
+  const script = 'throw new Error("must not execute")'
+  writeFileSync(join(path, 'plugin.json'), plugin)
+  writeFileSync(join(path, 'index.mjs'), script)
+  const bytes = 32 * 1024 * 1024 - Buffer.byteLength(plugin) - Buffer.byteLength(script)
+  writeFileSync(join(path, 'asset.bin'), Buffer.alloc(bytes))
+  const source = inspectFiles(readSource(path), [])
+  const { index } = publication('', 123, source, fields, 'demo-user')
+  assert.deepEqual(JSON.parse(index).platforms, platforms)
+  writeFileSync(join(dir, indexPath), index)
+  const accepted = commit()
+  await checkSubmission(dir, sha, accepted, 123, 'demo-user')
+  assert.equal(buildIndex(dir, accepted), index)
+  writeFileSync(join(path, 'extra'), 'x')
+  await assert.rejects(checkSubmission(dir, sha, commit(), 123, 'demo-user'), /大小超过上限/)
+  unlinkSync(join(path, 'extra'))
+  writeFileSync(join(dir, indexPath), JSON.stringify({ ...JSON.parse(index), platforms: ['linux'] }) + '\n')
+  const mismatch = commit()
+  await assert.rejects(checkSubmission(dir, sha, mismatch, 123, 'demo-user'), /条目|维护者|平台/)
+  assert.throws(() => buildIndex(dir, mismatch), /platforms/)
+  writeFileSync(join(path, 'plugin.json'), JSON.stringify({ ...manifest, platforms: [] }))
+  assert.throws(() => buildIndex(dir, commit()), /platforms 无效/)
+})

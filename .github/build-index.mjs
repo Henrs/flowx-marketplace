@@ -34,6 +34,14 @@ export function buildIndex(cwd, ref) {
     const entry = listings.get(name)
     if (!entry) continue
     const manifest = JSON.parse(execFileSync('git', ['show', ref + ':' + name + '/plugin.json'], { cwd, encoding: 'utf8' }))
+    const targets = manifest.platforms
+    if (targets !== undefined && (!Array.isArray(targets) || !targets.length || new Set(targets).size !== targets.length ||
+        targets.some(value => typeof value !== 'string' || !/^(?:macos|windows|linux)(?:-(?:arm64|x64))?$/.test(value)))) {
+      throw new Error('插件清单的 platforms 无效 ' + name)
+    }
+    if (JSON.stringify(entry.platforms) !== JSON.stringify(targets)) {
+      throw new Error('插件清单与市场条目的 platforms 不一致 ' + name)
+    }
     if (manifest.name !== name || !entry.version || manifest.version !== entry.version ||
         entry.maintainers?.length !== 1 || !Number.isSafeInteger(entry.maintainers[0]) || entry.maintainers[0] <= 0 ||
         !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,38}$/.test(entry.owner || '')) throw new Error('请核对清单和投稿人 ' + name)

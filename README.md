@@ -6,10 +6,15 @@
 | --- | --- |
 | [城市天气](flowx-city-weather) | [@wwog](https://github.com/wwog) |
 | [RSS 订阅器](flowx-rss) | [@wwog](https://github.com/wwog) |
+| [TMM](flowx-tmm) | [@wwog](https://github.com/wwog) |
 | [Telegram](flowx-telegram) | [@wwog](https://github.com/wwog) |
 | [Astra 开屏动画](flowx-astra) | [@wwog](https://github.com/wwog) |
 | [软件包管理](flowx-package-viewer) | [@wwog](https://github.com/wwog) |
 | [Figma 设计助手](flowx-app-figma)（[原投稿](https://github.com/wwog/flowx/pull/1)） | [@manson12138](https://github.com/manson12138) |
+
+## 主机平台
+
+`plugin.json` 和对应的 `listings/<插件名>.json` 使用相同的 `platforms` 数组。省略表示全部支持。可选 `macos`、`windows`、`linux`，每项可加 `-arm64` 或 `-x64` 限定架构。例如 TMM 只打包了 Apple 芯片的 Mac 模块，声明 `"platforms": ["macos-arm64"]`。运行主机决定能否安装。可在 Flowx 上架表单多选，留空会从投稿副本和条目移除声明。
 
 ## 投稿和升级
 
@@ -19,10 +24,10 @@
 
 - 新插件只能新增同名目录和独立条目 `listings/<插件名>.json`（单行 JSON，末尾换行）。`maintainers` 只填首次投稿人的 GitHub 数字 ID。末尾的 `owner` 填同一账号当前的 GitHub 用户名，不含 `@`。市场用它显示署名和主页链接，PR 检查会核对用户名。
 - 升级须使用首次投稿的 GitHub 账号，提高版本号，保留全部既有文件，只能新增或修改本插件目录内的文件，并更新自己的独立条目。禁止改变文件权限、投稿人、推荐文案及其他条目。
-- 每个 PR 限一个插件。手工投稿也须从本人 Fork 提交并自己推送。请勿提交密钥或运行数据。
+- 每个 PR 限一个插件，最多 4000 个文件、32 MiB 原始内容。手工投稿也须从本人 Fork 提交并自己推送。请勿提交密钥或运行数据。
 - 仓库所有者可直接推送到 `main`，同时更新插件目录和独立条目。请保留已有插件的作者 ID，账号改名后同步更新 `owner`。
 
-[PR 检查](.github/workflows/marketplace.yml) 使用基准分支检查器和指定提交的 Flowx 校验代码，读取 Git 对象检查变更。合并前仍需人工审核代码、依赖和权限。
+[PR 检查](.github/workflows/marketplace.yml) 使用基准分支检查器和指定提交的 Flowx 校验代码，读取 Git 对象检查变更。校验任务在固定的 Flowx 提交上应用来自市场基准分支的 [32 MiB 和平台校验补丁](.github/flowx-validator.patch)。升级到已包含这两项功能的 Flowx 提交时，同时移除补丁和应用步骤。合并前仍需人工审核代码、依赖和权限。
 
 ## 申请下架
 

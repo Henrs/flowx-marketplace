@@ -16,7 +16,7 @@ export async function checkSubmission(cwd: string, base: string, head: string, a
     throw new Error('Missing pull request identity or revision')
   }
   const git = (...args: string[]) => execFileSync('git', ['--literal-pathspecs', ...args], {
-    cwd, maxBuffer: 17 * 1024 * 1024,
+    cwd, maxBuffer: MAX_UPLOAD_BYTES + 1024 * 1024,
   })
   function text(data: Buffer) {
     if (!isUtf8(data)) throw new Error('文件名和市场索引必须使用 UTF-8')
