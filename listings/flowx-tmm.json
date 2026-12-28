@@ -1,0 +1,1 @@
+{"name":"flowx-tmm","title":"TMM","version":"1.0.0","description":"在 Apps 扫码连接 TMM，发送文字、图片、@ 消息和交互卡片，等待引用回复或按钮点击。支持 Apple 芯片的 Mac。","dir":"flowx-tmm","image":"flowx-tmm/icon.png","types":["Apps 连接","工作流节点"],"platforms":["macos-arm64"],"maintainers":[52596552],"owner":"wwog"}

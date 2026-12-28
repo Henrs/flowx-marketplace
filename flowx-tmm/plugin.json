@@ -1,0 +1,13 @@
+{
+  "name": "flowx-tmm",
+  "version": "1.0.0",
+  "platforms": ["macos-arm64"],
+  "description": "在 Apps 扫码连接 TMM，发送文字、图片、@ 消息和交互卡片，等待引用回复或按钮点击。支持 Apple 芯片的 Mac。",
+  "entry": "./index.mjs",
+  "client": "./client.js",
+  "hotReload": true,
+  "registrations": {
+    "nodes": ["tmm.send", "tmm.card", "tmm.receive"],
+    "routes": ["POST /api/apps/tmm/profile", "POST /api/apps/tmm/options"]
+  }
+}
