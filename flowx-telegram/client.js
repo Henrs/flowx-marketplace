@@ -76,7 +76,7 @@ function details(ctx, { app, el, button, icon, manage, post, setAgentChat }) {
 
   const agent = section('Codex 专属会话')
   const open = button('打开会话', '', () => ctx.shell.navigate('agent', { project: data.project, chat: data.chat }))
-  const chat = row(agent, '未启用', '私聊绑定后自动开启。Codex 只读访问项目，最终回复发回本人。可在私聊中回复审批和提问。', open)
+  const chat = row(agent, '未启用', '在会话中切换权限。本人私聊可处理审批和提问，也可接收工作流节点的审批请求。', open)
   const groups = section('授权群组')
   row(groups, '仅处理本人发言', '把机器人加入群组，用本人账号发送 /flowx' + app.label +
     '，再在这里授权。群消息只用于工作流，其他成员无法发起操作或确认。', button('刷新', '', () => request('status')))
@@ -84,7 +84,7 @@ function details(ctx, { app, el, button, icon, manage, post, setAgentChat }) {
   groups.append(list)
   const workflows = section('工作流')
   row(workflows, '收发与管理消息', '在画布搜索 Telegram。聊天 ID 留空发给本人，也可填已授权的群组 ID。支持文字、图片和文件，以及编辑、删除和按钮确认。')
-  row(workflows, '消息触发', '添加消息触发器，填写前缀并连到首步骤，保存后开启自动触发。先满足等待收取的节点，再匹配触发器，最后才交给 Codex。')
+  row(workflows, '消息触发', '设置消息前缀，连到首步骤并开启自动触发。本人私聊的当前审批口令优先处理。其他消息先匹配收取节点，再匹配触发器。')
   node.append(el('small', 'tg-foot', '主机运行时持续接收消息。更换机器人或断开连接会清除绑定和群组授权，原会话保留在通讯会话历史中。'))
   pair.disabled = true
   open.hidden = true
@@ -106,7 +106,7 @@ function details(ctx, { app, el, button, icon, manage, post, setAgentChat }) {
     }
     open.hidden = !data.connected
     setAgentChat(data.connected ? { project: data.project, chat: data.chat } : undefined)
-    chat.label.textContent = data.connected ? '已启用 · 只读' : data.owner ? '会话暂不可用' : '等待私聊绑定'
+    chat.label.textContent = data.connected ? '已启用' : data.owner ? '会话暂不可用' : '等待私聊绑定'
     const visible = new Set()
     for (const item of [...data.groups, ...(data.candidate ? [data.candidate] : [])]) {
       const action = item === data.candidate ? 'allow' : 'remove'

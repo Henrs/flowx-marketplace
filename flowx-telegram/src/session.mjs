@@ -84,17 +84,28 @@ export function connect(ctx, grant, nodes) {
       processing = false
     }
   }
-  function agent(msg, receivedAt, raw) {
-    if (!saved.chat || msg.chatId !== saved.owner || msg.messageType === 'file') return
+  function agentMessage(msg, receivedAt, raw) {
+    if (!saved.chat || raw.chat.type !== 'private' || msg.chatId !== saved.owner || msg.messageType === 'file') return
     const id = msg.chatId + ':' + msg.messageId
     const key = 'agent:' + msg.messageId.padStart(20, '0')
-    if (attached?.received(id) || storage.get(key) || (!msg.text.trim() && !msg.attachment)) return
-    if (!msg.attachment && !raw.forward_origin && attached?.respond({ id, text: msg.text, receivedAt, createdAt: raw.date * 1000,
-      replyTo: raw.reply_to_message && String(raw.reply_to_message.message_id) })) return
-    storage.set(key, {
-      id, chat: saved.chat, text: msg.text.trim(), photo: msg.attachment || null,
-    })
-    void drain()
+    const reply = !msg.attachment && !raw.forward_origin && {
+      id, text: msg.text, receivedAt, createdAt: raw.date * 1000,
+      replyTo: raw.reply_to_message && String(raw.reply_to_message.message_id),
+    }
+    const received = () => attached?.received(id) || !!storage.get(key)
+    return {
+      chat: saved.chat,
+      tryApproval(onAccept) {
+        // Only the host knows which commands belong to a live approval.
+        return received() || (reply && attached?.respond({ ...reply, onAccept }, { approvalOnly: true }))
+      },
+      receive() {
+        if (received() || (!msg.text.trim() && !msg.attachment)) return
+        if (reply && attached?.respond(reply)) return
+        storage.set(key, { id, chat: saved.chat, text: msg.text.trim(), photo: msg.attachment || null })
+        void drain()
+      },
+    }
   }
 
   function record(chatId, { runId, workflow }, message) {
@@ -113,7 +124,7 @@ export function connect(ctx, grant, nodes) {
           return
         }
         const create = ctx.agents.prepareChannel({ name: 'Telegram', title: 'Telegram · ' + grant.label,
-          project, provider: 'codex', mode: 'read-only' })
+          project, provider: 'codex' })
         save({ project, chat: create() })
       }
       attach()
@@ -166,7 +177,7 @@ export function connect(ctx, grant, nodes) {
     return { ...saved, link, warning: warning || agentError, connected: !!attached }
   }
 
-  const live = { binding, signal, api, saved, authorize, target, agent, record, check, settings,
+  const live = { binding, signal, api, saved, authorize, target, agentMessage, record, check, settings,
     agentChat: () => attached && { project: saved.project, chat: saved.chat },
     stop: () => controller.abort() }
   ensureChat()

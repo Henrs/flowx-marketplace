@@ -78,9 +78,6 @@ async function select(ctx, live, nodes, msg, date) {
     }
   }
   if (starts.length) return { starts }
-  if (live.saved.chat && msg.chatId === live.saved.owner && msg.messageType !== 'file') {
-    return { chat: live.saved.chat }
-  }
 }
 
 export async function dispatch(ctx, live, nodes, update, receivedAt) {
@@ -92,12 +89,22 @@ export async function dispatch(ctx, live, nodes, update, receivedAt) {
   // The cursor is committed after the consumer. Pin the routing decision first
   // so a crash cannot deliver the same message to a different wait or Agent.
   const saved = ctx.storage.get('delivery')
-  const route = saved?.id === update.update_id ? saved.route : await select(ctx, live, nodes, msg, raw.date)
-  live.target(msg.chatId)
-  if (!route) return
-  ctx.storage.set('delivery', { id: update.update_id, route })
+  const agent = live.agentMessage(msg, receivedAt, raw)
+  function pin(route) {
+    live.target(msg.chatId)
+    ctx.storage.set('delivery', { id: update.update_id, route })
+  }
+  let route = saved?.id === update.update_id ? saved.route : undefined
+  if (!route) {
+    // Reserve only live approvals before waits and triggers. Pin on acceptance,
+    // before the host records the decision, so a retry never changes consumers.
+    if (agent?.tryApproval(() => pin({ chat: agent.chat }))) return
+    route = await select(ctx, live, nodes, msg, raw.date) ?? (agent && { chat: agent.chat })
+    if (!route) return
+    pin(route)
+  } else live.target(msg.chatId)
   if (route.chat) {
-    if (route.chat === live.saved.chat) live.agent(msg, receivedAt, raw)
+    if (route.chat === agent?.chat) agent.receive()
     return
   }
   const input = await materialize(ctx, live, msg)

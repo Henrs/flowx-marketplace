@@ -33,8 +33,9 @@ test('Apps has no project controls, preserves focus and both scrollers and ignor
   pending.shift().done()
   await tick()
   assert.equal(document.querySelector('select'), null)
-  assert.doesNotMatch(document.body.textContent!, /保存设置|选择项目/)
+  assert.doesNotMatch(document.body.textContent!, /保存设置|选择项目|只读/)
   assert.match(document.body.textContent!, /打开会话/)
+  assert.match(document.body.textContent!, /当前审批口令优先处理/)
   const groups = document.querySelector('.tg-groups')!
   const refresh = [...document.querySelectorAll('button')].find(b => b.textContent === '刷新')!
   const remove = groups.querySelector('button')!

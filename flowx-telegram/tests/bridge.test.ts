@@ -41,6 +41,8 @@ async function fixture(t: TestContext, multiple = false) {
   const calls: any[] = []
   const polls: any[] = []
   const prompts: any[] = []
+  const decisions: string[] = []
+  const reviews: string[] = []
   let blocked = false, network = false, counter = 0, number = 0
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url.startsWith('http://127.0.0.1:')) return original(url, init)
@@ -65,12 +67,21 @@ async function fixture(t: TestContext, multiple = false) {
   async function start(dataDir?: string) {
     const h = await startExampleHost({ dataDir, workflowDir: dir,
       externalPluginDirs: [join(import.meta.dirname, '..')],
-      enabledPlugins: [...BASE_ENABLED, 'flowx-apps', 'flowx-agent', 'flowx-telegram'] })
+      enabledPlugins: [...BASE_ENABLED, 'flowx-apps', 'flowx-agent', 'flowx-node-agent', 'flowx-telegram'] })
     provider = h.host.ctx.plugin({ name: 'test-provider', inject: ['agents'], apply(ctx) {
-      ctx.agents.register({ id: 'codex', name: 'test', modes: [{ id: 'read-only', name: '只读' }],
+      ctx.agents.register({ id: 'codex', name: 'test', defaultChatMode: 'auto',
+        modes: [{ id: 'ask', name: '由我批准', policy: 'ask' }, { id: 'auto', name: '帮我批准', policy: 'auto' }],
         models: async () => [{ id: 'model', name: 'Test', default: true, efforts: [], images: true }],
         async run(input, sink) {
           prompts.push(input)
+          if (input.text === '审批测试') {
+            sink.setAutoReview?.(async () => { reviews.push(input.text) })
+            const answer = await sink.ask({ title: '读取工作区外文件', detail: 'private payload',
+              session: { key: 'folder', hint: '同一目录' } }, sink.signal)
+            decisions.push(answer.accept ? answer.scope! : 'reject')
+            sink.item({ id: 'result', type: 'message', phase: 'final_answer', text: '任务结果' })
+            return
+          }
           if (input.text === '开发') {
             const answer = await sink.ask({ title: '批准命令？', kind: 'command',
               detail: 'echo token=private-value', session: { key: 'test', hint: '相同命令' } }, sink.signal)
@@ -96,7 +107,7 @@ async function fixture(t: TestContext, multiple = false) {
   async function update(data: any, id = ++counter) {
     await until(() => polls.length && !polls.at(-1).signal.aborted)
     const poll = polls.at(-1)
-    if (data.message) data.message.message_id = id
+    if (data.message) data.message.message_id ??= id
     poll.answer([{ update_id: id, ...data }])
     await until(() => polls.at(-1) !== poll)
   }
@@ -123,7 +134,27 @@ async function fixture(t: TestContext, multiple = false) {
     return result
   }
   const transcript = async () => (await h.url('/api/agent/chats/' + (await status()).chat)).json()
+  const texts = () => calls.filter(c => c.method === 'sendMessage').map(c => c.input.text)
+  async function startApproval() {
+    const { definitions, workflows } = h.host.ctx
+    definitions.saveGraph({ id: 'review', title: '早报', nodes: [{ id: 'step', type: 'agent.call',
+      config: { mode: 'ask', text: '审批测试', approvalChat: (await status()).chat } }], edges: [] })
+    const before = texts().length
+    const { runId } = await workflows.start('review')
+    await until(() => texts().length > before)
+    assert.match(texts()[before], /工作流.*早报.*step.*允许此次.*拒绝此次.*帮我审批/s)
+    return runId
+  }
+  function trigger(filter = '') {
+    const { definitions } = h.host.ctx
+    definitions.saveGraph({ id: 'other', nodes: [
+      { id: 'tg', type: 'trigger.telegram', config: { filter } },
+      { id: 'send', type: 'telegram.send', config: { text: '收到 {{input.text}}' } },
+    ], edges: [{ id: 'link', from: 'tg', to: 'send' }] })
+    definitions.setTriggersEnabled('other', true)
+  }
   return { get h() { return h }, calls, prompts, polls, bind, update, run, request, status, settings, transcript,
+    decisions, reviews, texts, startApproval, trigger,
     disableProvider() { provider.dispose() },
     hook(value: boolean) { blocked = value }, network(value: boolean) { network = value },
     async restart() { await h.host.stop(); h = await start(h.dataDir) } }
@@ -309,6 +340,128 @@ test('confirmation is bound to the original sender, message, session and managed
     [['sent', '是否批准？', runId], ['received', '拒绝', runId]])
 })
 
+function reply(text: string, messageId = 1) {
+  return message(text, 91, 91, { reply_to_message: { message_id: messageId } })
+}
+
+test('workflow approvals beat both an unrestricted wait and a catch-all trigger, without leaking into chat', async t => {
+  const f = await fixture(t)
+  await f.bind()
+  const { definitions, workflows } = f.h.host.ctx
+  f.trigger()
+  definitions.saveGraph({ id: 'inbox', nodes: [{ id: 'any', type: 'telegram.receive', config: {} }], edges: [] })
+  const inbox = await f.run('inbox', {}, 'waiting')
+  const runId = await f.startApproval()
+  assert.equal(f.prompts[0].channel, undefined)
+  assert.doesNotMatch(f.texts()[0], /private payload|审批测试/)
+  await f.update(reply('帮我审批'))
+  await until(() => f.reviews.length === 1)
+  assert.equal((await workflows.get(runId))!.status, 'running')
+  assert.deepEqual(f.decisions, [])
+  assert.equal((await workflows.get(inbox.runId))!.status, 'waiting')
+  const allow = reply('允许此次')
+  await f.update(allow)
+  await until(() => f.decisions.length === 1)
+  await workflows.waitForIdle()
+  assert.equal((await workflows.get(runId))!.status, 'completed')
+  await f.update(allow) // Same Telegram message delivered under a new update ID.
+  assert.deepEqual(f.decisions, ['once'])
+  assert.equal((await workflows.get(inbox.runId))!.status, 'waiting')
+  assert.equal((await workflows.list({ definitionId: 'other' })).length, 0)
+  assert.deepEqual((await f.transcript()).turns, [])
+  assert.deepEqual((await f.transcript()).workflowMessages, [])
+  assert.doesNotMatch(f.texts().join(' '), /任务结果/)
+  await f.update(message('普通消息'))
+  assert.equal((await workflows.get(inbox.runId))!.status, 'completed')
+  await f.update(message('下一条'))
+  await workflows.waitForIdle()
+  assert.equal((await workflows.list({ definitionId: 'other' })).length, 1)
+  assert.equal(f.texts().at(-1), '收到 下一条')
+})
+
+test('a catch-all Telegram workflow can approve its own Agent step after reconnect without triggering itself', async t => {
+  const f = await fixture(t)
+  await f.bind()
+  const { definitions, workflows } = f.h.host.ctx
+  const { chat } = await f.status()
+  definitions.saveGraph({ id: 'bot', nodes: [
+    { id: 'tg', type: 'trigger.telegram', config: {} },
+    { id: 'step', type: 'agent.call', config: { text: '{{input.text}}', approvalChat: chat } },
+  ], edges: [{ id: 'link', from: 'tg', to: 'step' }] })
+  definitions.setTriggersEnabled('bot', true)
+  await f.update(message('审批测试'))
+  await until(() => f.texts().length === 1)
+  const runs = () => workflows.list({ definitionId: 'bot' })
+  const [run] = await runs()
+  assert.match(f.texts()[0], /工作流.*bot.*允许此次/s)
+  f.network(true)
+  assert.ok((await f.request('probe')).error)
+  f.network(false)
+  assert.ok((await f.request('probe')).ok)
+  await until(() => f.texts().length === 2)
+  assert.equal(f.texts()[1], f.texts()[0])
+  assert.equal((await f.status()).chat, chat)
+  assert.equal(definitions.triggersEnabled('bot'), true)
+  await f.update(reply('允许此次', 1))
+  assert.match(f.texts()[2], /没有可匹配/)
+  assert.equal((await workflows.get(run.runId))!.status, 'running')
+  await f.update(reply('允许此次', 2))
+  await until(async () => (await workflows.get(run.runId))!.status === 'completed')
+  assert.deepEqual(f.decisions, ['once'])
+  assert.equal((await runs()).length, 1)
+  const history = await f.transcript()
+  assert.deepEqual(history.turns, [])
+  assert.deepEqual(history.workflowMessages.map((m: any) => m.text), ['审批测试'])
+})
+
+test('only an active private approval reserves exact commands from Telegram triggers', async t => {
+  const f = await fixture(t)
+  await f.bind()
+  await f.update(message('审批测试'))
+  await until(() => f.texts().length === 1)
+  f.trigger()
+  const { workflows } = f.h.host.ctx
+  const runs = () => workflows.list({ definitionId: 'other' })
+  await f.update(reply('允许此次', 999))
+  await f.update(message('允许此次', 91, 91, { date: 1 }))
+  assert.equal((await runs()).length, 0)
+  assert.match(f.texts().at(-1), /没有可匹配/)
+  await f.update(message('允许此次之后'))
+  await f.update(message('允许此次', 91, 91, { forward_origin: { type: 'user' } }))
+  await f.update(message('允许此次', 91, 91, { photo: [{ file_id: 'photo' }] }))
+  assert.equal((await runs()).length, 3)
+  assert.deepEqual(f.decisions, [])
+  await f.update(reply('拒绝此次'))
+  await until(() => f.decisions.length === 1)
+  assert.deepEqual(f.decisions, ['reject'])
+  assert.equal((await runs()).length, 3)
+  await f.update(message('允许此次'))
+  assert.equal((await runs()).length, 4)
+  assert.equal(f.prompts.length, 1)
+})
+
+test('a pinned Telegram trigger retry cannot be reinterpreted as a newer approval', async t => {
+  const f = await fixture(t)
+  await f.bind()
+  const { workflows, runStore } = f.h.host.ctx
+  f.trigger('允许')
+  const offset = f.polls.at(-1).offset
+  t.mock.method(runStore, 'appendIfSeq', () => { throw new Error('temporary write failure') }, { times: 1 })
+  const original = message('允许此次')
+  await f.update(original, 90)
+  assert.equal(f.polls.at(-1).offset, offset)
+  const runId = await f.startApproval()
+  await f.update(original, 90)
+  assert.equal((await workflows.list({ definitionId: 'other' })).length, 1)
+  assert.equal((await workflows.get(runId))!.status, 'running')
+  assert.deepEqual(f.decisions, [])
+  await f.update(reply('允许此次对话'), 91)
+  await until(() => f.decisions.length === 1)
+  assert.deepEqual(f.decisions, ['session'])
+  await workflows.waitForIdle()
+  assert.equal((await workflows.list({ definitionId: 'other' })).length, 1)
+})
+
 test('only the paired private chat answers the active Agent request, ahead of a queued turn', async t => {
   const f = await fixture(t)
   await f.bind()
@@ -367,8 +520,11 @@ test('Codex channel stays private and persists, waits and triggers take preceden
   await f.update(message('private picture', 91, 91, { photo: [{ file_id: 'id' }] }))
   await until(() => f.calls.at(-1).input.text === 'reply private picture')
   assert.equal(f.prompts[0].channel.space, 'telegram')
-  assert.equal(f.prompts[0].mode, 'read-only')
+  assert.equal(f.prompts[0].mode, 'auto')
   assert.equal(f.prompts[0].images.length, 1)
+  const mode = await f.h.url('/api/agent/chats/' + data.chat + '/mode', { method: 'POST',
+    headers: { 'x-flowx-agent': '1' }, body: { previous: 'auto', mode: 'ask' } })
+  assert.equal(mode.status, 200)
   await f.restart()
   assert.equal((await f.status()).chat, data.chat)
   await f.update(message('/echo hello'))
@@ -380,6 +536,7 @@ test('Codex channel stays private and persists, waits and triggers take preceden
   await f.update(message('new'))
   await until(() => f.prompts.length === 2)
   assert.equal(f.prompts[1].channel.chat, data.chat)
+  assert.equal(f.prompts[1].mode, 'ask')
   await f.request('disconnect')
   assert.ok(f.polls.at(-1).signal.aborted)
   assert.equal(f.prompts.length, 2)

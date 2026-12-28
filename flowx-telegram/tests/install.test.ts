@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { makeTempDir } from '../../../flowx/tests/helpers.ts'
@@ -11,9 +13,20 @@ test('default marketplace previews and installs the standalone folder, and activ
   const name = 'flowx-telegram'
   const config = { ...loadHostConfig('flowx.config.json'), dataDir, workflowsDir: join(dataDir, 'workflows'),
     listen: { host: '127.0.0.1', port: 0 } }
-  // Read this checkout through Git without contacting the remote.
+  // Install the working tree even before the marketplace publishes its generated index.
+  const repo = makeTempDir('telegram-market-')
+  const source = join(import.meta.dirname, '..')
+  const listing = readFileSync(join(source, '..', 'listings', name + '.json'), 'utf8')
+  const manifest = JSON.parse(readFileSync(join(source, 'plugin.json'), 'utf8'))
+  assert.equal(JSON.parse(listing).version, manifest.version)
+  cpSync(source, join(repo, name), { recursive: true })
+  writeFileSync(join(repo, 'index.jsonl'), listing)
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo })
+  git('init', '-q', '-b', 'main')
+  git('add', name, 'index.jsonl')
+  git('-c', 'user.name=Flowx', '-c', 'user.email=test@example.com', 'commit', '-qm', 'telegram test fixture')
   const original = defaultRepository.url
-  defaultRepository.url = pathToFileURL(join(import.meta.dirname, '../..')).href
+  defaultRepository.url = pathToFileURL(repo).href
   t.after(() => { defaultRepository.url = original })
   const originalFetch = fetch
   const polls: AbortSignal[] = []
@@ -37,7 +50,9 @@ test('default marketplace previews and installs the standalone folder, and activ
     return result
   }
   const { plugins, revision } = await request('plugins')
-  assert.ok(plugins.find((item: any) => item.name === name)?.image.startsWith('data:image/svg+xml'))
+  const item = plugins.find((item: any) => item.name === name)
+  assert.equal(item.version, manifest.version)
+  assert.ok(item.image.startsWith('data:image/svg+xml'))
   const preview = await request('preview', { name, revision })
   assert.ok(preview.registrations.triggers.includes('trigger.telegram'))
   const installed = await request('install', { name, revision, fingerprint: preview.fingerprint })

@@ -112,7 +112,7 @@ export function registerNodes(ctx, current) {
   })
   register({
     name: 'telegram.receive', title: 'Telegram · 收取消息', description: '等待本人的下一条匹配消息。',
-    help: targetHelp + '最早开始的匹配等待独占消息。筛选正文或随附说明，附件保存到本机，返回 attachmentId，失败原因见 attachmentError。',
+    help: targetHelp + '本人私聊中，当前审批口令优先交给 Agent。其余消息由最早匹配的等待独占。筛选正文或随附说明，附件保存到本机，返回 attachmentId，失败原因见 attachmentError。',
     input: receive, output: message, resumeKey, effect: 'idempotent',
     async execute(input, exec) {
       const { live, id } = await context(input, exec)
@@ -124,7 +124,7 @@ export function registerNodes(ctx, current) {
   })
   register({
     name: 'trigger.telegram', title: 'Telegram · 消息触发', description: '本人发来匹配消息时启动工作流。',
-    help: '聊天 ID 留空仅接收本人私聊。群组须授权且只接受本人发言。前缀区分大小写，等待节点优先。使用 {{input.text}}、{{input.chatId}}、{{input.messageId}}、{{input.attachmentId}} 读取消息。保存后开启自动触发。',
+    help: '聊天 ID 留空仅接收本人私聊。群组须授权且只接受本人发言。前缀区分大小写。本人私聊中，当前审批口令优先交给 Agent。其余消息先匹配收取节点，再匹配触发器。使用 {{input.text}}、{{input.chatId}}、{{input.messageId}}、{{input.attachmentId}} 读取消息。保存后开启自动触发。',
     input: trigger, output: message, effect: 'pure',
     execute() { throw new Error('消息触发器只能用作工作流入口') },
   })
