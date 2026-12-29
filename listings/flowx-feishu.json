@@ -1,1 +1,0 @@
-{"name":"flowx-feishu","title":"飞书","version":"0.5.0","description":"复用 Mac 上已登录的飞书。读取页面和表格，编辑文档选区，核对自定义汇报后提交。","dir":"flowx-feishu","image":"flowx-feishu/icon.svg","types":["Apps 连接","工作流节点"],"platforms":["macos","windows","linux"],"maintainers":[52596552],"owner":"wwog"}
