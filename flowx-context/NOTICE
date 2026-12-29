@@ -1,0 +1,7 @@
+FlowX Context
+
+The ring chart in client.modules/charts.js adapts the segment geometry of
+dsh-context, src/client/components/donut.tsx (revision 54e01848), under the
+Apache License 2.0. The FlowX version replaces the JSX, styling, input model
+and interaction bindings. The client is a standalone FlowX plugin, not a
+DeepSeek Harness bundle.
