@@ -1,0 +1,89 @@
+{
+  "id": "feishu-custom",
+  "title": "自定义汇报",
+  "description": "传入 template 和 rules。先在飞书打开相应模板，确认后才点击提交。",
+  "graph": {
+    "nodes": [
+      {
+        "id": "manual",
+        "type": "trigger.manual",
+        "title": "手动运行",
+        "config": {},
+        "position": {
+          "x": 70,
+          "y": 160
+        }
+      },
+      {
+        "id": "draft",
+        "type": "feishu.compose",
+        "title": "按公司规则编排",
+        "config": {
+          "rules": "{{input.rules}}"
+        },
+        "position": {
+          "x": 450,
+          "y": 160
+        }
+      },
+      {
+        "id": "fill",
+        "type": "feishu.reportFill",
+        "title": "填入空白栏目",
+        "config": {
+          "template": "{{input.template}}",
+          "fields": "{{draft.fields}}"
+        },
+        "position": {
+          "x": 830,
+          "y": 160
+        }
+      },
+      {
+        "id": "review",
+        "type": "feishu.reportReview",
+        "title": "核对实际草稿",
+        "config": {
+          "template": "{{input.template}}",
+          "fields": "{{draft.fields}}"
+        },
+        "position": {
+          "x": 1210,
+          "y": 160
+        }
+      },
+      {
+        "id": "submit",
+        "type": "feishu.reportSubmit",
+        "title": "按确认结果提交",
+        "config": {},
+        "position": {
+          "x": 1590,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "manual",
+        "to": "draft"
+      },
+      {
+        "id": "e1",
+        "from": "draft",
+        "to": "fill"
+      },
+      {
+        "id": "e2",
+        "from": "fill",
+        "to": "review"
+      },
+      {
+        "id": "e3",
+        "from": "review",
+        "to": "submit"
+      }
+    ]
+  }
+}

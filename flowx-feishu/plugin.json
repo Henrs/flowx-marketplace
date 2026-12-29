@@ -1,0 +1,57 @@
+{
+  "name": "flowx-feishu",
+  "version": "0.5.0",
+  "description": "复用 Mac 上已登录的飞书。读取页面和表格，编辑文档选区，核对自定义汇报后提交。",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "hotReload": true,
+  "entry": "./index.ts",
+  "client": "./client.js",
+  "marketplace": {
+    "title": "飞书",
+    "image": "icon.svg",
+    "types": [
+      "Apps 连接",
+      "工作流节点"
+    ],
+    "maintainers": [
+      52596552
+    ],
+    "owner": "wwog"
+  },
+  "registrations": {
+    "requires": [
+      "apps",
+      "workflows",
+      "nodes"
+    ],
+    "clientServices": [
+      "apps.view.feishu-desktop",
+      "feishu"
+    ],
+    "nodes": [
+      "feishu.status",
+      "feishu.selection",
+      "feishu.visible",
+      "feishu.copyIn",
+      "feishu.table",
+      "feishu.column",
+      "feishu.extract",
+      "feishu.history",
+      "feishu.week",
+      "feishu.weekly",
+      "feishu.compose",
+      "feishu.section",
+      "feishu.reportRead",
+      "feishu.reportFill",
+      "feishu.reportReview",
+      "feishu.reportSubmit",
+      "feishu.docOpen",
+      "feishu.docRead",
+      "feishu.docEdit"
+    ]
+  }
+}
