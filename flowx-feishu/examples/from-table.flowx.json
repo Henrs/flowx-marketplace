@@ -1,0 +1,136 @@
+{
+  "id": "feishu-from-table",
+  "title": "表格生成汇报草稿",
+  "description": "复制包含「状态」和「事项」的表格，按状态编排两栏，只输出预览。",
+  "graph": {
+    "nodes": [
+      {
+        "id": "manual",
+        "type": "trigger.manual",
+        "title": "手动运行",
+        "config": {},
+        "position": {
+          "x": 70,
+          "y": 160
+        }
+      },
+      {
+        "id": "capture",
+        "type": "feishu.copyIn",
+        "title": "等我复制",
+        "config": {},
+        "position": {
+          "x": 450,
+          "y": 160
+        }
+      },
+      {
+        "id": "table",
+        "type": "feishu.table",
+        "title": "解析表格",
+        "config": {
+          "text": "{{capture.text}}"
+        },
+        "position": {
+          "x": 830,
+          "y": 160
+        }
+      },
+      {
+        "id": "done",
+        "type": "feishu.column",
+        "title": "已完成事项",
+        "config": {
+          "items": "{{table.items}}",
+          "column": "事项",
+          "where": "状态",
+          "equals": "完成",
+          "distinct": true
+        },
+        "position": {
+          "x": 1210,
+          "y": 160
+        }
+      },
+      {
+        "id": "plan",
+        "type": "feishu.column",
+        "title": "待办事项",
+        "config": {
+          "items": "{{table.items}}",
+          "column": "事项",
+          "where": "状态",
+          "equals": "待办",
+          "distinct": true
+        },
+        "position": {
+          "x": 1590,
+          "y": 160
+        }
+      },
+      {
+        "id": "first",
+        "type": "feishu.section",
+        "title": "本期成果",
+        "config": {
+          "label": "本期成果",
+          "value": "{{done.text}}",
+          "empty": "无",
+          "numbered": true
+        },
+        "position": {
+          "x": 1970,
+          "y": 160
+        }
+      },
+      {
+        "id": "draft",
+        "type": "feishu.section",
+        "title": "下一步",
+        "config": {
+          "fields": "{{first.fields}}",
+          "label": "下一步",
+          "value": "{{plan.text}}",
+          "empty": "无",
+          "numbered": true
+        },
+        "position": {
+          "x": 2350,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "manual",
+        "to": "capture"
+      },
+      {
+        "id": "e1",
+        "from": "capture",
+        "to": "table"
+      },
+      {
+        "id": "e2",
+        "from": "table",
+        "to": "done"
+      },
+      {
+        "id": "e3",
+        "from": "done",
+        "to": "plan"
+      },
+      {
+        "id": "e4",
+        "from": "plan",
+        "to": "first"
+      },
+      {
+        "id": "e5",
+        "from": "first",
+        "to": "draft"
+      }
+    ]
+  }
+}

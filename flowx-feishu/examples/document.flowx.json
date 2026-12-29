@@ -1,0 +1,92 @@
+{
+  "id": "feishu-document",
+  "title": "编辑飞书文档选区",
+  "description": "在飞书中选中唯一原文。核对链接和修改内容后，替换选区。",
+  "graph": {
+    "nodes": [
+      {
+        "id": "manual",
+        "type": "trigger.manual",
+        "title": "手动运行",
+        "config": {},
+        "position": {
+          "x": 70,
+          "y": 160
+        }
+      },
+      {
+        "id": "read",
+        "type": "feishu.selection",
+        "title": "读取原文",
+        "config": {},
+        "position": {
+          "x": 450,
+          "y": 160
+        }
+      },
+      {
+        "id": "review",
+        "type": "human.confirm",
+        "title": "核对改动",
+        "config": {
+          "question": "文档 {{input.document}}\n原文 {{read.text}}\n替换为 {{input.text}}\n确认替换该选区吗？"
+        },
+        "position": {
+          "x": 830,
+          "y": 160
+        }
+      },
+      {
+        "id": "decision",
+        "type": "flow.if",
+        "title": "允许写入",
+        "config": {
+          "left": "{{review}}",
+          "operator": "truthy"
+        },
+        "position": {
+          "x": 1210,
+          "y": 160
+        }
+      },
+      {
+        "id": "edit",
+        "type": "feishu.docEdit",
+        "title": "替换选区",
+        "config": {
+          "document": "{{input.document}}",
+          "expected": "{{read.text}}",
+          "text": "{{input.text}}",
+          "mode": "replace"
+        },
+        "position": {
+          "x": 1590,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "manual",
+        "to": "read"
+      },
+      {
+        "id": "e1",
+        "from": "read",
+        "to": "review"
+      },
+      {
+        "id": "e2",
+        "from": "review",
+        "to": "decision"
+      },
+      {
+        "id": "e3",
+        "from": "decision",
+        "to": "edit",
+        "fromPort": "true"
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "../flowx/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "typeRoots": ["../flowx/node_modules/@types"],
+    "paths": { "@flowx/*": ["../flowx/packages/*/src/index.ts"] }
+  },
+  "include": ["index.ts", "src/*.ts", "tests/*.ts", "../flowx/packages/*/src/index.ts"]
+}
