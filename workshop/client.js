@@ -9675,6 +9675,8 @@ function Manual({ doc, post: post2, action: action2, busy }) {
   const [query, search2] = useState4("");
   const [notes, edit] = useState4("");
   const [threadId, choose] = useState4("");
+  const [mode, setMode] = useState4("session");
+  const [preview, setPreview] = useState4(null);
   const [confirm, setConfirm] = useState4(false);
   const [page, setPage] = useState4({ items: [] });
   const [loading, setLoading] = useState4(false);
@@ -9696,6 +9698,10 @@ function Manual({ doc, post: post2, action: action2, busy }) {
   }
   useEffect4(() => {
     let active3 = true;
+    setData(null);
+    fail("");
+    choose("");
+    setMode("session");
     post2("manual/context", { project, id, revision }).then((result) => {
       if (active3) setData(result);
     }).catch((e) => {
@@ -9707,8 +9713,22 @@ function Manual({ doc, post: post2, action: action2, busy }) {
       seq.current++;
     };
   }, [project, id, revision, doc.edit]);
+  const selection = JSON.stringify([project, id, revision, threadId, mode, data?.token]);
+  useEffect4(() => {
+    let active3 = true;
+    setPreview(null);
+    if (threadId && data) post2("manual/target", { project, id, revision, threadId, mode }).then((value) => {
+      if (active3) setPreview({ ...value, selection });
+    }).catch((e) => {
+      if (active3) setPreview({ error: e.message, selection });
+    });
+    return () => {
+      active3 = false;
+    };
+  }, [selection]);
+  const target = preview?.selection === selection ? preview : null;
   const hasDesign = data?.batches.some((b) => b.count);
-  const disabled = busy || loading || !threadId || !data?.project || !hasDesign || !page.items.some((t) => t.value === threadId);
+  const disabled = busy || loading || !threadId || !target?.proof || !hasDesign || !page.items.some((t) => t.value === threadId);
   const row5 = (...c) => h5("div", { className: "lb-row lb-wrap" }, ...c);
   return h5(
     "div",
@@ -9734,12 +9754,42 @@ function Manual({ doc, post: post2, action: action2, busy }) {
       ),
       h5(
         "select",
-        { "aria-label": "Codex \u684C\u9762\u4F1A\u8BDD", value: threadId, disabled: busy || loading, onChange: (e) => choose(e.target.value) },
+        { "aria-label": "Codex \u684C\u9762\u4F1A\u8BDD", value: threadId, disabled: busy || loading, onChange: (e) => {
+          choose(e.target.value);
+          setMode("session");
+        } },
         h5("option", { value: "" }, "\u9009\u62E9 Codex \u684C\u9762\u4F1A\u8BDD"),
         page.items.map((t) => h5("option", { key: t.value, value: t.value }, t.label + " \xB7 " + t.description))
       ),
       page.next && button("\u52A0\u8F7D\u66F4\u591A", () => sessions(page.next), "lb-quiet", { disabled: busy || loading }),
       page.warning && h5("small", null, page.warning),
+      h5("label", null, "\u6267\u884C\u5DE5\u7A0B", h5(
+        "select",
+        {
+          "aria-label": "\u6267\u884C\u5DE5\u7A0B",
+          value: mode,
+          disabled: busy || loading,
+          style: { display: "block", width: "100%", marginTop: 6 },
+          onChange: (e) => setMode(e.target.value)
+        },
+        h5("option", { value: "session" }, "\u6240\u9009 Codex \u4F1A\u8BDD\u7684\u5DE5\u7A0B"),
+        h5("option", { value: "bound", disabled: !data?.project }, data?.project ? "workshop \u7ED1\u5B9A\u7684\u5DE5\u7A0B" : "workshop \u7ED1\u5B9A\u7684\u5DE5\u7A0B\uFF08\u672A\u7ED1\u5B9A\uFF09")
+      )),
+      h5(
+        "div",
+        {
+          role: "status",
+          className: "ws-execution-path" + (target?.error ? " lb-error" : ""),
+          style: { height: 68, overflow: "auto", overflowWrap: "anywhere", lineHeight: "21px", fontSize: 13 }
+        },
+        !threadId ? "\u5148\u9009\u62E9 Codex \u4F1A\u8BDD\uFF0C\u6838\u5BF9\u6267\u884C\u8DEF\u5F84\u540E\u518D\u53D1\u9001\u3002" : target?.error || (!target ? "\u6B63\u5728\u6838\u5BF9\u6267\u884C\u5DE5\u7A0B\u2026" : h5(
+          "div",
+          null,
+          h5("strong", null, "\u5C06\u4FEE\u6539 "),
+          target.cwd,
+          h5("div", null, [target.platform, target.assets && "\u8D44\u6E90\u76EE\u5F55 " + target.assets].filter(Boolean).join(" \xB7 "))
+        ))
+      ),
       h5("label", null, "\u8865\u5145\u8BF4\u660E", h5("textarea", {
         rows: 5,
         style: { width: "100%", display: "block", marginTop: 6 },
@@ -9750,8 +9800,7 @@ function Manual({ doc, post: post2, action: action2, busy }) {
         onChange: (e) => edit(e.target.value)
       })),
       h5("small", null, "\u5C06\u53D1\u9001\u9700\u6C42\u3001\u8BBE\u8BA1\u8D44\u6599\u548C\u5DF2\u6709\u6210\u679C\uFF0C\u7F3A\u5C11\u6216\u8FC7\u671F\u7684 UI Spec \u4F1A\u5148\u91CD\u65B0\u751F\u6210\u3002\u684C\u9762\u7AEF\u5360\u7528\u65F6\u53EF\u80FD\u4F7F\u7528\u4F1A\u8BDD\u5206\u652F\u3002"),
-      data && h5("small", { style: { overflowWrap: "anywhere" } }, data.project ? "\u5141\u8BB8\u4FEE\u6539\u7ED1\u5B9A\u5DE5\u7A0B " + data.project : "\u8BF7\u5148\u5728\u9879\u76EE\u8BBE\u7F6E\u4E2D\u7ED1\u5B9A\u5DE5\u7A0B"),
-      row5(button("\u53D1\u9001\u7ED9 Codex \u6267\u884C", () => action2("execute", { token: data.token, threadId, notes }), "lb-primary", { disabled }))
+      row5(button("\u53D1\u9001\u7ED9 Codex \u6267\u884C", () => action2("execute", { token: data.token, threadId, mode, proof: target.proof, notes }), "lb-primary", { disabled }))
     ),
     h5(
       "section",
@@ -10185,6 +10234,7 @@ var action = (text4, onClick, disabled) => h7("button", { type: "button", onClic
 function activityLabel(job, now, offline) {
   if (offline) return "\u8FDB\u5EA6\u8FDE\u63A5\u4E2D\u65AD\uFF0C\u6B63\u5728\u91CD\u8FDE";
   if (!active2(job)) return job.message || states[job.state];
+  if (job.correcting) return "\u6B63\u5728\u8865\u6B63 AI \u56DE\u6267 \xB7 " + job.correcting + " \xB7 \u53EA\u8BFB";
   if (job.pauseRequested) return "\u5DF2\u8BF7\u6C42\u6682\u505C\uFF0C\u7B49\u5F85\u672C\u8F6E\u7ED3\u675F\u540E\u4FDD\u5B58\u65AD\u70B9";
   if (job.state === "confirm") return "\u8BF7\u6838\u5BF9\u4E0B\u65B9\u8BA1\u5212\u540E\u786E\u8BA4\u5B9E\u65BD";
   if (!job.ai) return "\u672C\u5730\u5904\u7406 \xB7 " + job.phase;
@@ -10404,7 +10454,14 @@ function JobCard({ job, now, offline, floating = false }) {
         h7("span", null, "AI \u8C03\u7528 " + job.calls),
         h7("span", null, "\u4E8B\u4EF6 " + job.events),
         h7("span", null, "\u5DE5\u5177 " + job.tools),
-        job.kind === "development" && h7("span", null, "\u4FEE\u590D " + job.repairs)
+        job.kind === "development" && h7("span", null, "\u4FEE\u590D " + job.repairs),
+        job.receiptCorrections > 0 && h7("span", null, "\u56DE\u6267\u8865\u6B63 " + job.receiptCorrections + " \u6B21")
+      ),
+      job.skillWarnings?.length > 0 && h7(
+        "details",
+        { style: { color: "var(--ai-warn)" } },
+        h7("summary", null, "\u6280\u80FD\u8B66\u544A " + job.skillWarnings.length + " \u6761 \xB7 \u4E0D\u963B\u585E\u6267\u884C"),
+        h7("div", { className: "ai-detail" }, job.skillWarnings.map((message, i) => h7("div", { key: i }, message)))
       ),
       live && job.currentItem && h7("div", { className: "ai-fill", title: job.currentFile || job.plan?.find((i) => i.id === job.currentItem)?.files.join(" \xB7 ") }, job.currentItem + " \xB7 " + itemProgress(job, job.currentItem, now) + (job.currentFile ? " \xB7 " + job.currentFile : "")),
       job.coverage && h7("div", { className: "ai-muted" }, "\u6765\u6E90 " + job.coverage.total + " \xB7 \u7EB3\u5165 " + job.coverage.included + " \xB7 \u6392\u9664 " + job.coverage.excluded + " \xB7 \u901A\u8FC7 " + (job.coverage.passed || 0)),
@@ -13105,7 +13162,7 @@ function Workbench({ storage, sidebar, closeSidebar, bridge, FilePicker }) {
       h18(
         "span",
         { className: "lb-grow " + (error ? "lb-error" : "lb-muted"), role: "status" },
-        error || notice || (busy ? "\u6B63\u5728\u540C\u6B65\u2026" : "workshop 1.9.0 alpha.25 \xB7 \u5F53\u524D\u4E3B\u673A")
+        error || notice || (busy ? "\u6B63\u5728\u540C\u6B65\u2026" : "workshop 1.9.0 alpha.28 \xB7 \u5F53\u524D\u4E3B\u673A")
       ),
       lib && button("\u91CD\u65B0\u8F7D\u5165", () => navigate(currentProject, doc && { id: doc.id }, tab, !!lib.archives), "lb-quiet", { disabled: busy })
     ),
